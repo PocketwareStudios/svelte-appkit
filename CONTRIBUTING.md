@@ -1,0 +1,24 @@
+# Contributing
+
+Thanks for looking. This is an early experiment, so issues and small pull requests are the most useful.
+
+## Before you open a pull request
+
+1. Run both self-tests. They drive the real controls and fail if a check fails:
+   ```sh
+   ./run.sh --self-test /tmp/check-mac
+   ios/run.sh --self-test /tmp/check-ios
+   ```
+   Look at the PNGs they write: a layout bug can pass the checks.
+2. Run `pnpm check` in `js/` (0 errors).
+3. A new element needs all of these: its tag in `js/src/renderer.ts`, its types in `js/src/elements.d.ts`,
+   a view in `AppKitTree.swift` **and** `UIKitTree.swift`, a row in the README's element table, and a
+   self-test step in `SelfTestScript.swift` with both drivers.
+
+## Scope
+
+- macOS and iOS first. Another platform is welcome as a separate `NativeTree` implementation that
+  passes the same self-test.
+- The system's own controls and look. Custom-drawn widgets are out of scope.
+- Svelte's custom renderer API is experimental. When Svelte changes it, pin the version in `js/package.json`
+  and note it in the pull request.

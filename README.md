@@ -1,9 +1,47 @@
 # svelte-appkit
 
-A prototype: Svelte 5 components rendered as **native views** on macOS (AppKit) and iOS (UIKit), no web view.
+Svelte 5 components rendered as **native views** on macOS (AppKit) and iOS (UIKit), with no web view.
 It uses Svelte's experimental [custom renderer](https://svelte.dev/docs/svelte/custom-renderers) API.
 The Svelte code runs in JavaScriptCore, the JavaScript engine built into both systems. One Svelte bundle
 drives both apps.
+
+> **Status: experiment.** It's not ready for production apps. The element set is small, and the APIs will
+> change, both ours and Svelte's custom renderer.
+
+<p>
+  <img src="docs/macos.png" alt="The demo app on macOS" height="420">
+  &nbsp;
+  <img src="docs/ios.png" alt="The same demo on iOS" height="420">
+</p>
+
+<sub>The same `App.svelte` running on macOS (left) and in the iOS Simulator (right). The screenshots were
+written by the self-test.</sub>
+
+```svelte
+<box gap={12} padding={20} grow>
+  <box direction="row" gap={8} align="center">
+    <toggle checked={showCounter} onchange={(e) => (showCounter = e.currentTarget.checked)} />
+    <text>Show the counter</text>
+  </box>
+  <slider min={11} max={28} value={size} oninput={(e) => (size = e.currentTarget.value)} />
+  <scroll gap={6} grow>
+    {#each todos as todo (todo.id)}
+      <text size={size}>{todo.text}</text>
+    {/each}
+  </scroll>
+</box>
+```
+
+## Why this one
+
+Other projects put Svelte on native UI too (see [Related projects](#related-projects)). This one aims to be:
+
+- **Apple-only and small.** Swift plus one TypeScript file, with no Rust and no layout engine of its own.
+  AppKit and UIKit stack views do the layout.
+- **The system's own controls.** `NSSwitch`, `UISlider` and the other standard views, with their look,
+  behaviour and dark mode.
+- **Embeddable.** The core (`SvelteNativeCore`) is a Swift package. An existing app could host a Svelte
+  screen in one of its own views.
 
 ```sh
 ./run.sh                              # macOS: build the Svelte bundle and the Swift app, open the window
@@ -25,7 +63,7 @@ Tested on macOS 27 / Apple Silicon and the iOS 27.2 simulator.
 | `ios/`                       | iOS app: UIKit views (`Sources/UIKitTree.swift`), scene, test driver; `project.yml` for XcodeGen |
 
 To run on a real iPhone: `cd ios && xcodegen generate`, open `SvelteUIKit.xcodeproj`, pick your team under
-Signing, and run.
+Signing, change the bundle identifier (`dev.svelte-appkit.demo`) to one of yours, and run.
 
 ## How it works
 
@@ -90,3 +128,16 @@ inside it, gives the list all the remaining height. Bare text inside a `box` bec
 3. Hot reload: watch `js/dist/app.js`, then re-create the `JSContext` and root view.
 4. Android: the same `renderer.ts` on a JavaScript engine there (JavaScriptCore or Hermes) with a Kotlin
    view layer. The op protocol is plain arrays, so it carries over.
+
+## Related projects
+
+- [Native Shell (nsh)](https://github.com/longbridge/nsh): a Rust UI framework with native views on iOS,
+  Android, macOS, Windows, Linux and the web. [NativeSvelte](https://github.com/fractalmandala/nativesvelte)
+  adapts it to Svelte.
+- [gpuix-svelte](https://github.com/khromov/gpuix-svelte): Svelte on GPUI (Zed's UI toolkit), desktop only.
+- [Nativium](https://github.com/firatciftci/nativium): HTML and CSS rendered natively on iOS and Android.
+- [Svelte Native](https://github.com/halfnelson/svelte-native): Svelte on NativeScript.
+
+## Contributing and license
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). MIT licensed, see [LICENSE](LICENSE).

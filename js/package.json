@@ -1,6 +1,8 @@
 {
 	"name": "svelte-appkit-js",
 	"private": true,
+	"license": "MIT",
+	"packageManager": "pnpm@12.21.0",
 	"type": "module",
 	"scripts": {
 		"build": "vite build",

@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: js/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: js/pnpm-lock.yaml
+      - run: brew install xcodegen
+
+      - name: Type-check the Svelte app
+        working-directory: js
+        run: pnpm install --frozen-lockfile && pnpm check
+
+      - name: macOS self-test
+        run: ./run.sh --self-test "$RUNNER_TEMP/mac"
+
+      - name: iOS self-test (Simulator)
+        run: ios/run.sh --self-test "$RUNNER_TEMP/ios"
+
+      - name: Upload snapshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: self-test
+          path: |
+            ${{ runner.temp }}/mac
+            ${{ runner.temp }}/ios

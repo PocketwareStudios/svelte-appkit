@@ -2,11 +2,16 @@
 # Builds the Svelte bundle and the iOS app, then runs it in the simulator.
 #   ios/run.sh                    open it in the Simulator
 #   ios/run.sh --self-test <dir>  click through the demo, write PNGs + the view tree to <dir>, exit 0/1
-#   DEVICE="iPhone 18 Pro" ios/run.sh   pick another simulator
+#   DEVICE="iPhone 18 Pro" ios/run.sh   pick another simulator (default: iPhone 17, else the first iPhone)
 set -e
 cd "$(dirname "$0")"
-DEVICE="${DEVICE:-iPhone 17}"
-BUNDLE_ID=com.pocketwarestudios.svelte-uikit
+if [ -z "$DEVICE" ]; then
+	DEVICES="$(xcrun simctl list devices available)"
+	if echo "$DEVICES" | grep -q "iPhone 17 ("; then DEVICE="iPhone 17"
+	else DEVICE="$(echo "$DEVICES" | grep -m1 -o 'iPhone[^(]*' | sed 's/ *$//')"; fi
+fi
+echo "Simulator: $DEVICE"
+BUNDLE_ID=dev.svelte-appkit.demo
 
 (cd ../js && pnpm install --silent && pnpm build >/dev/null)
 xcodegen generate --quiet
