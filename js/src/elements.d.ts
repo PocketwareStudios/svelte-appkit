@@ -1,0 +1,44 @@
+// Types for the native elements in .svelte files (see renderer.ts and NativeTree.swift).
+//
+// `box` is new. `text`, `button` and `input` already exist (SVG <text>, HTML <button>/<input>), and
+// existing element types can't be replaced, only extended: their native attributes are added to
+// the existing attribute types. Event handlers keep their DOM types; the native events carry
+// `currentTarget.value` like the DOM does, so `e.currentTarget.value` works in both.
+
+declare module 'svelte/elements' {
+	interface NativeLayout {
+		/** take the remaining space along the parent box's axis */
+		grow?: boolean;
+		width?: number;
+		height?: number;
+	}
+
+	export interface SvelteHTMLElements {
+		box: NativeLayout & {
+			children?: import('svelte').Snippet;
+			/** `column` (default) or `row` */
+			direction?: 'row' | 'column';
+			gap?: number;
+			padding?: number;
+			/** cross-axis alignment; default: `fill` in a column, `center` in a row */
+			align?: 'start' | 'center' | 'end' | 'fill';
+			/** `#rrggbb` or `#rrggbbaa` */
+			background?: string;
+			radius?: number;
+		};
+	}
+
+	// <text>
+	interface SVGAttributes<T> extends NativeLayout {
+		size?: number;
+		weight?: 'regular' | 'medium' | 'semibold' | 'bold';
+		// `color` already exists: `#rrggbb`, or `secondary` / `accent` / `label` (system colors)
+	}
+	interface HTMLButtonAttributes extends NativeLayout {}
+	// <input>: `value`, `placeholder`, `oninput` (each keystroke) and `onsubmit` (Return)
+	interface HTMLInputAttributes extends NativeLayout {
+		onsubmit?: import('svelte/elements').EventHandler<SubmitEvent, HTMLInputElement> | null;
+	}
+}
+
+export {};

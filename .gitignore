@@ -1,0 +1,7 @@
+.build/
+.swiftpm/
+js/node_modules/
+js/dist/
+Sources/SvelteAppKit/Resources/app.js
+*.png
+.DS_Store
