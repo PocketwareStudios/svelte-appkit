@@ -1,4 +1,5 @@
 import AppKit
+import SvelteNativeCore
 
 /// Opens a window, loads the Svelte bundle (js/dist/app.js, copied into the package resources by
 /// ./run.sh, or the file named by SVELTE_APPKIT_JS) and lets it build the window's content.
@@ -7,8 +8,9 @@ import AppKit
 /// the view tree to <dir>, then quits (no screen-recording permission needed).
 final class AppDelegate: NSObject, NSApplicationDelegate {
 	private var window: NSWindow!
-	private var tree: NativeTree!
+	private var tree: AppKitTree!
 	private var runtime: JSRuntime!
+	private var testDriver: AppKitTestDriver?
 
 	func applicationDidFinishLaunching(_ notification: Notification) {
 		window = NSWindow(
@@ -31,7 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 		])
 		window.contentView = content
 
-		tree = NativeTree(root: root)
+		tree = AppKitTree(root: root)
 		runtime = JSRuntime(tree: tree)
 		tree.onEvent = { [unowned self] id, type, payload in runtime.dispatch(id: id, type: type, payload: payload) }
 
@@ -45,7 +47,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 		let args = CommandLine.arguments
 		if let i = args.firstIndex(of: "--self-test"), i + 1 < args.count {
-			SelfTest(window: window, tree: tree, dir: URL(fileURLWithPath: args[i + 1])).run()
+			let driver = AppKitTestDriver(window: window, tree: tree)
+			testDriver = driver
+			SelfTestScript(driver: driver, dir: URL(fileURLWithPath: args[i + 1])).run()
 		}
 	}
 

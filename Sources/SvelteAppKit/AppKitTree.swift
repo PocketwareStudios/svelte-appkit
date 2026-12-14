@@ -1,7 +1,7 @@
 import AppKit
+import SvelteNativeCore
 
-/// The native side of the renderer: one AppKit view per node id, updated from the batches of
-/// operations sent by js/src/renderer.ts (`create`, `attr`, `text`, `children`, `release`).
+/// The macOS view layer: one AppKit view per node id (see SvelteNativeCore/NativeOps.swift).
 ///
 /// Elements:
 /// - `root`: the window's content (id 0), a vertical stack
@@ -10,7 +10,7 @@ import AppKit
 /// - `button`: NSButton — disabled, grow; fires `click`
 /// - `input`: NSTextField — value, placeholder, grow, width; fires `input` and `submit`
 /// - `label`: bare text inside a box
-final class NativeTree: NSObject, NSTextFieldDelegate {
+final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 	private(set) var views: [Int: NSView] = [:]
 	private var kinds: [Int: String] = [:]
 	private var grows: Set<Int> = []
@@ -30,23 +30,9 @@ final class NativeTree: NSObject, NSTextFieldDelegate {
 		ids[ObjectIdentifier(root)] = 0
 	}
 
-	func apply(_ ops: [[Any]]) {
-		for op in ops {
-			guard let name = op.first as? String, op.count >= 2, let id = (op[1] as? NSNumber)?.intValue else { continue }
-			switch name {
-			case "create": create(id, kind: op[2] as? String ?? "box")
-			case "attr": setAttribute(id, op[2] as? String ?? "", op.count > 3 ? op[3] : nil)
-			case "text": setText(id, op[2] as? String ?? "")
-			case "children": setChildren(id, (op[2] as? [Any] ?? []).compactMap { ($0 as? NSNumber)?.intValue })
-			case "release": release(id)
-			default: NSLog("unknown op \(name)")
-			}
-		}
-	}
-
 	// MARK: - Operations
 
-	private func create(_ id: Int, kind: String) {
+	func create(_ id: Int, kind: String) {
 		let view: NSView
 		switch kind {
 		case "box":
@@ -79,7 +65,7 @@ final class NativeTree: NSObject, NSTextFieldDelegate {
 		ids[ObjectIdentifier(view)] = id
 	}
 
-	private func release(_ id: Int) {
+	func release(_ id: Int) {
 		guard let view = views.removeValue(forKey: id) else { return }
 		if let stack = view.superview as? NSStackView { stack.removeArrangedSubview(view) }
 		view.removeFromSuperview()
@@ -91,7 +77,7 @@ final class NativeTree: NSObject, NSTextFieldDelegate {
 		sizeConstraints[id] = nil
 	}
 
-	private func setText(_ id: Int, _ text: String) {
+	func setText(_ id: Int, _ text: String) {
 		switch views[id] {
 		case let button as NSButton: button.title = text
 		case let field as NSTextField: field.stringValue = text
@@ -99,7 +85,7 @@ final class NativeTree: NSObject, NSTextFieldDelegate {
 		}
 	}
 
-	private func setChildren(_ id: Int, _ ids: [Int]) {
+	func setChildren(_ id: Int, _ ids: [Int]) {
 		guard let stack = views[id] as? NSStackView else { return }
 		let wanted = ids.compactMap { views[$0] }
 		if stack.arrangedSubviews != wanted {
@@ -140,15 +126,14 @@ final class NativeTree: NSObject, NSTextFieldDelegate {
 		}
 	}
 
-	private func setAttribute(_ id: Int, _ name: String, _ raw: Any?) {
+	func setAttribute(_ id: Int, _ name: String, _ value: AttributeValue) {
 		guard let view = views[id] else { return }
-		let value: Any? = raw is NSNull ? nil : raw
-		let number = (value as? NSNumber)?.doubleValue ?? (value as? String).flatMap(Double.init)
-		let string = value.map { "\($0)" }
+		let number = value.number
+		let string = value.string
 
 		switch name {
 		case "grow":
-			if value == nil || value as? Bool == false { grows.remove(id) } else { grows.insert(id) }
+			if value.isOn { grows.insert(id) } else { grows.remove(id) }
 			if let parent = view.superview as? NSStackView, let parentId = idOf(parent) {
 				setChildren(parentId, parent.arrangedSubviews.compactMap(idOf))
 			}
@@ -181,7 +166,7 @@ final class NativeTree: NSObject, NSTextFieldDelegate {
 			default: break
 			}
 		case let button as NSButton:
-			if name == "disabled" { button.isEnabled = value == nil || value as? Bool == false }
+			if name == "disabled" { button.isEnabled = !value.isOn }
 		case let field as NSTextField where field.isEditable:
 			switch name {
 			case "value":
@@ -244,16 +229,8 @@ final class NativeTree: NSObject, NSTextFieldDelegate {
 		case "label": return .labelColor
 		default: break
 		}
-		var hex = value.trimmingCharacters(in: .whitespaces)
-		guard hex.hasPrefix("#") else { return nil }
-		hex.removeFirst()
-		if hex.count == 3 || hex.count == 4 { hex = hex.map { "\($0)\($0)" }.joined() }
-		guard hex.count == 6 || hex.count == 8, let rgba = UInt64(hex, radix: 16) else { return nil }
-		let has_alpha = hex.count == 8
-		let v = has_alpha ? rgba : rgba << 8 | 0xff
-		return NSColor(
-			srgbRed: CGFloat((v >> 24) & 0xff) / 255, green: CGFloat((v >> 16) & 0xff) / 255,
-			blue: CGFloat((v >> 8) & 0xff) / 255, alpha: CGFloat(v & 0xff) / 255)
+		guard let c = parseHexColor(value) else { return nil }
+		return NSColor(srgbRed: c.red, green: c.green, blue: c.blue, alpha: c.alpha)
 	}
 
 	static func weight(_ value: String?) -> NSFont.Weight {
@@ -285,9 +262,9 @@ final class NativeTree: NSObject, NSTextFieldDelegate {
 
 	// MARK: - Debug
 
-	/// The view tree as indented text (used by --self-test).
-	func describe(_ view: NSView? = nil, depth: Int = 0) -> String {
-		let view = view ?? views[0]!
+	func describe() -> String { describe(views[0]!, depth: 0) }
+
+	private func describe(_ view: NSView, depth: Int) -> String {
 		let id = idOf(view)
 		let kind = id.flatMap { kinds[$0] } ?? "?"
 		let f = view.frame

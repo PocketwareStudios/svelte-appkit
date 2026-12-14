@@ -1,0 +1,40 @@
+# Xcode project for the iOS host: `xcodegen generate` (ios/run.sh does it). The .xcodeproj and
+# Info.plist are generated, not committed.
+name: SvelteUIKit
+options:
+  bundleIdPrefix: com.pocketwarestudios
+  deploymentTarget:
+    iOS: "17.0"
+packages:
+  SvelteNative:
+    path: ..
+targets:
+  SvelteUIKit:
+    type: application
+    platform: iOS
+    sources:
+      - Sources
+      # The Svelte bundle, built by `pnpm build` in js/.
+      - path: ../js/dist/app.js
+        buildPhase: resources
+    dependencies:
+      - package: SvelteNative
+        product: SvelteNativeCore
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Svelte UIKit
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.pocketwarestudios.svelte-uikit
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1"

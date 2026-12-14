@@ -5,3 +5,6 @@ js/dist/
 Sources/SvelteAppKit/Resources/app.js
 *.png
 .DS_Store
+ios/build/
+ios/SvelteUIKit.xcodeproj/
+ios/Info.plist

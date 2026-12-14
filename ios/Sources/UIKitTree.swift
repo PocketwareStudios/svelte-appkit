@@ -1,0 +1,247 @@
+import SvelteNativeCore
+import UIKit
+
+/// The iOS view layer: one UIKit view per node id (see SvelteNativeCore/NativeOps.swift).
+///
+/// - `root` (id 0) and `box`: UIStackView — direction, gap, padding, align, background, radius
+/// - `text` / `label`: UILabel (wrapping) — size, weight, color
+/// - `button`: UIButton (gray configuration) — disabled; fires `click`
+/// - `input`: UITextField — value, placeholder; fires `input` and `submit` (Return)
+/// - any: grow, width, height
+final class UIKitTree: NativeTree {
+	private(set) var views: [Int: UIView] = [:]
+	private var kinds: [Int: String] = [:]
+	private var ids: [ObjectIdentifier: Int] = [:]
+	private var grows: Set<Int> = []
+	private var crossAlign: [Int: String] = [:]
+	private var sizeConstraints: [Int: [String: NSLayoutConstraint]] = [:]
+	private var fonts: [Int: (size: CGFloat, weight: UIFont.Weight)] = [:]
+	/// Set once the JS runtime exists (events go back through it).
+	var onEvent: ((Int, String, [String: Any]) -> Void)?
+
+	init(root: UIStackView) {
+		views[0] = root
+		kinds[0] = "root"
+		ids[ObjectIdentifier(root)] = 0
+	}
+
+	func create(_ id: Int, kind: String) {
+		let view: UIView
+		switch kind {
+		case "text", "label":
+			let label = UILabel()
+			label.numberOfLines = 0
+			label.font = .systemFont(ofSize: 17)
+			view = label
+		case "button":
+			let button = UIButton(configuration: .gray())
+			button.addAction(UIAction { [unowned self] _ in onEvent?(id, "click", [:]) }, for: .primaryActionTriggered)
+			view = button
+		case "input":
+			let field = UITextField()
+			field.borderStyle = .roundedRect
+			field.returnKeyType = .done
+			field.addAction(UIAction { [unowned self, unowned field] _ in
+				onEvent?(id, "input", ["value": field.text ?? ""])
+			}, for: .editingChanged)
+			field.addAction(UIAction { [unowned self, unowned field] _ in
+				onEvent?(id, "submit", ["value": field.text ?? ""])
+			}, for: .primaryActionTriggered)
+			view = field
+		default: // box, and unknown tags
+			let stack = UIStackView()
+			stack.axis = .vertical
+			stack.alignment = .fill
+			view = stack
+		}
+		view.translatesAutoresizingMaskIntoConstraints = false
+		views[id] = view
+		kinds[id] = kind
+		ids[ObjectIdentifier(view)] = id
+	}
+
+	func release(_ id: Int) {
+		guard let view = views.removeValue(forKey: id) else { return }
+		view.removeFromSuperview() // also removes it from a stack's arranged subviews
+		ids[ObjectIdentifier(view)] = nil
+		kinds[id] = nil
+		grows.remove(id)
+		crossAlign[id] = nil
+		sizeConstraints[id] = nil
+		fonts[id] = nil
+	}
+
+	func setText(_ id: Int, _ text: String) {
+		switch views[id] {
+		case let label as UILabel: label.text = text
+		case let button as UIButton: button.configuration?.title = text
+		default: break
+		}
+	}
+
+	func setChildren(_ id: Int, _ children: [Int]) {
+		guard let stack = views[id] as? UIStackView else { return }
+		let wanted = children.compactMap { views[$0] }
+		if stack.arrangedSubviews.filter({ !($0 is Spacer) }) != wanted {
+			for view in stack.arrangedSubviews { view.removeFromSuperview() }
+			for view in wanted { stack.addArrangedSubview(view) }
+		}
+		applyGrow(stack)
+	}
+
+	/// `grow`: the element takes the free space along the stack's axis. UIStackView always fills
+	/// its axis, so when no child grows, an invisible spacer at the end takes the free space instead
+	/// (children keep their natural size, like NSStackView and CSS flexbox).
+	private func applyGrow(_ stack: UIStackView) {
+		var anyGrows = false
+		for view in stack.arrangedSubviews {
+			guard let childId = ids[ObjectIdentifier(view)] else { continue }
+			let grows = grows.contains(childId)
+			anyGrows = anyGrows || grows
+			// 999, not 750: UIButton's own layout outweighs 750, and it would stretch instead.
+			view.setContentHuggingPriority(grows ? .init(1) : .init(999), for: stack.axis)
+		}
+		let spacer = stack.arrangedSubviews.first { $0 is Spacer }
+		if anyGrows {
+			spacer?.removeFromSuperview()
+		} else if spacer == nil || stack.arrangedSubviews.last !== spacer {
+			spacer?.removeFromSuperview()
+			let filler = Spacer()
+			filler.setContentHuggingPriority(.init(1), for: stack.axis)
+			filler.setContentCompressionResistancePriority(.init(1), for: stack.axis)
+			stack.addArrangedSubview(filler)
+		}
+	}
+
+	func setAttribute(_ id: Int, _ name: String, _ value: AttributeValue) {
+		guard let view = views[id] else { return }
+		switch name {
+		case "grow":
+			if value.isOn { grows.insert(id) } else { grows.remove(id) }
+			if let parent = view.superview as? UIStackView { applyGrow(parent) }
+			return
+		case "width", "height":
+			setSize(id, view, name, value.number)
+			return
+		case "background":
+			view.backgroundColor = value.string.flatMap(Self.color)
+			return
+		case "radius":
+			view.layer.cornerRadius = value.number ?? 0
+			view.clipsToBounds = true
+			return
+		default: break
+		}
+
+		switch view {
+		case let stack as UIStackView:
+			switch name {
+			case "direction":
+				stack.axis = value.string == "row" ? .horizontal : .vertical
+				applyAlignment(id, stack)
+				applyGrow(stack)
+			case "gap": stack.spacing = value.number ?? 0
+			case "padding":
+				let p = value.number ?? 0
+				stack.isLayoutMarginsRelativeArrangement = true
+				stack.directionalLayoutMargins = NSDirectionalEdgeInsets(top: p, leading: p, bottom: p, trailing: p)
+			case "align":
+				crossAlign[id] = value.string
+				applyAlignment(id, stack)
+			default: break
+			}
+		case let button as UIButton:
+			if name == "disabled" { button.isEnabled = !value.isOn }
+		case let field as UITextField:
+			switch name {
+			case "value":
+				let text = value.string ?? ""
+				if field.text != text { field.text = text } // don't move the caret needlessly
+			case "placeholder": field.placeholder = value.string
+			default: break
+			}
+		case let label as UILabel:
+			var font = fonts[id] ?? (17, .regular)
+			switch name {
+			case "size": font.size = value.number ?? 17
+			case "weight": font.weight = Self.weight(value.string)
+			case "color": label.textColor = value.string.flatMap(Self.color) ?? .label
+			default: return
+			}
+			fonts[id] = font
+			label.font = .systemFont(ofSize: font.size, weight: font.weight)
+		default: break
+		}
+	}
+
+	/// Cross-axis alignment; default: fill in a column, center in a row (UIStackView has fill).
+	private func applyAlignment(_ id: Int, _ stack: UIStackView) {
+		let horizontal = stack.axis == .horizontal
+		switch (crossAlign[id], horizontal) {
+		case ("start", false): stack.alignment = .leading
+		case ("start", true): stack.alignment = .top
+		case ("center", _): stack.alignment = .center
+		case ("end", false): stack.alignment = .trailing
+		case ("end", true): stack.alignment = .bottom
+		case ("fill", _): stack.alignment = .fill
+		case (_, true): stack.alignment = .center
+		default: stack.alignment = .fill
+		}
+	}
+
+	private func setSize(_ id: Int, _ view: UIView, _ name: String, _ value: Double?) {
+		var constraints = sizeConstraints[id] ?? [:]
+		constraints.removeValue(forKey: name)?.isActive = false
+		if let value {
+			let anchor = name == "width" ? view.widthAnchor : view.heightAnchor
+			let constraint = anchor.constraint(equalToConstant: value)
+			constraint.isActive = true
+			constraints[name] = constraint
+		}
+		sizeConstraints[id] = constraints
+	}
+
+	static func color(_ value: String) -> UIColor? {
+		switch value {
+		case "secondary": return .secondaryLabel
+		case "accent": return .tintColor
+		case "label": return .label
+		default:
+			guard let c = parseHexColor(value) else { return nil }
+			return UIColor(red: c.red, green: c.green, blue: c.blue, alpha: c.alpha)
+		}
+	}
+
+	static func weight(_ value: String?) -> UIFont.Weight {
+		switch value {
+		case "medium": return .medium
+		case "semibold": return .semibold
+		case "bold": return .bold
+		default: return .regular
+		}
+	}
+
+	// MARK: - Debug
+
+	func describe() -> String { describe(views[0]!, depth: 0) }
+
+	private func describe(_ view: UIView, depth: Int) -> String {
+		let kind = ids[ObjectIdentifier(view)].flatMap { kinds[$0] } ?? "?"
+		let f = view.frame
+		var line = String(repeating: "  ", count: depth) + "<\(kind)> [\(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))×\(Int(f.height))]"
+		switch view {
+		case let button as UIButton: line += " \"\(button.configuration?.title ?? "")\""
+		case let field as UITextField: line += " \"\(field.text ?? "")\""
+		case let label as UILabel: line += " \"\(label.text ?? "")\""
+		default: break
+		}
+		var out = line + "\n"
+		if let stack = view as? UIStackView {
+			for child in stack.arrangedSubviews where !(child is Spacer) { out += describe(child, depth: depth + 1) }
+		}
+		return out
+	}
+}
+
+/// Takes a stack's free space when none of its children has `grow`.
+private final class Spacer: UIView {}

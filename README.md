@@ -1,15 +1,31 @@
 # svelte-appkit
 
-A prototype: Svelte 5 components rendered as **native macOS views** (AppKit), no web view.
+A prototype: Svelte 5 components rendered as **native views** on macOS (AppKit) and iOS (UIKit), no web view.
 It uses Svelte's experimental [custom renderer](https://svelte.dev/docs/svelte/custom-renderers) API.
-The Svelte code runs in JavaScriptCore, the JavaScript engine built into macOS.
+The Svelte code runs in JavaScriptCore, the JavaScript engine built into both systems. One Svelte bundle
+drives both apps.
 
 ```sh
-./run.sh                          # build the Svelte bundle and the Swift app, open the window
-./run.sh --self-test /tmp/check   # click through the demo, write PNGs + the view tree, exit 0/1
+./run.sh                              # macOS: build the Svelte bundle and the Swift app, open the window
+./run.sh --self-test /tmp/check       # macOS: click through the demo, write PNGs + the view tree, exit 0/1
+ios/run.sh                            # iOS: build, install and open in the Simulator (DEVICE="iPhone 17")
+ios/run.sh --self-test /tmp/check-ios # iOS: same self-test, in the Simulator
 ```
 
-Needs Xcode (Swift 6), Node 22 and pnpm. Tested on macOS 27 / Apple Silicon.
+Needs Xcode (Swift 6), Node 22, pnpm and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (iOS project).
+Tested on macOS 27 / Apple Silicon and the iOS 27.2 simulator.
+
+## Layout of the repo
+
+| Path                         | What                                                                                     |
+| ---------------------------- | ---------------------------------------------------------------------------------------- |
+| `js/`                        | The Svelte app (`src/App.svelte`) and the custom renderer (`src/renderer.ts`)            |
+| `Sources/SvelteNativeCore/`  | Shared Swift: JavaScriptCore runtime, the op protocol (`NativeTree`), the self-test script |
+| `Sources/SvelteAppKit/`      | macOS app: AppKit views (`AppKitTree.swift`), window, test driver                        |
+| `ios/`                       | iOS app: UIKit views (`Sources/UIKitTree.swift`), scene, test driver; `project.yml` for XcodeGen |
+
+To run on a real iPhone: `cd ios && xcodegen generate`, open `SvelteUIKit.xcodeproj`, pick your team under
+Signing, and run.
 
 ## How it works
 
@@ -23,22 +39,25 @@ App.svelte ──► js/src/renderer.ts ──batch of ops──► NativeTree.s
   (`getParent`, `getNextSibling`, ...), so the tree lives in JS as plain objects. Changes made during a tick
   are sent to Swift in one call, `__native.apply(ops)`, at the next microtask. Native views are created lazily.
   Nodes that are removed and not re-inserted in the same tick are released.
-- **`Sources/SvelteAppKit/JSRuntime.swift`** creates the `JSContext` and installs the browser-like globals
+- **`Sources/SvelteNativeCore/JSRuntime.swift`** creates the `JSContext` and installs the browser-like globals
   Svelte needs: `console`, `setTimeout`/`setInterval`, `queueMicrotask`, `performance.now`. JavaScriptCore
   drains its microtasks whenever a call from Swift returns, so Svelte's effects run right after each event or timer.
-- **`Sources/SvelteAppKit/NativeTree.swift`** maps node ids to AppKit views and applies the ops.
+- **`NativeTree`** (`Sources/SvelteNativeCore/NativeOps.swift`) is what each platform implements: `create`,
+  `setAttribute`, `setText`, `setChildren`, `release`. `AppKitTree` and `UIKitTree` map node ids to views.
+- **`SelfTestScript`** (core) runs the same steps and checks on both platforms through a small driver
+  that presses the real controls.
 - **`js/vite.config.ts`** builds one IIFE script, `js/dist/app.js`. It resolves Svelte with the
   `svelte-custom-renderer` condition and points `experimental.customRenderer` at `renderer.ts`.
 
 ## Elements
 
-| Element  | AppKit view      | Attributes / events                                                                                          |
+| Element  | macOS / iOS view                 | Attributes / events                                                                                          |
 | -------- | ---------------- | ------------------------------------------------------------------------------------------------------------ |
-| `box`    | `NSStackView`    | `direction` (`column`\|`row`), `gap`, `padding`, `align` (`start`\|`center`\|`end`\|`fill`), `background`, `radius` |
-| `text`   | label            | `size`, `weight`, `color` (`#hex`, `secondary`, `accent`, `label`); its text is all the text inside it      |
-| `button` | `NSButton`       | `disabled`; `onclick`                                                                                        |
-| `input`  | `NSTextField`    | `value`, `placeholder`; `oninput` (`e.currentTarget.value`), `onsubmit` (Return)                             |
-| any      |                  | `grow` (take the free space along the parent's axis), `width`, `height`                                      |
+| `box`    | `NSStackView` / `UIStackView`    | `direction` (`column`\|`row`), `gap`, `padding`, `align` (`start`\|`center`\|`end`\|`fill`), `background`, `radius` |
+| `text`   | `NSTextField` label / `UILabel`  | `size`, `weight`, `color` (`#hex`, `secondary`, `accent`, `label`); its text is all the text inside it      |
+| `button` | `NSButton` / `UIButton`          | `disabled`; `onclick`                                                                                        |
+| `input`  | `NSTextField` / `UITextField`    | `value`, `placeholder`; `oninput` (`e.currentTarget.value`), `onsubmit` (Return)                             |
+| any      |                                  | `grow` (take the free space along the parent's axis), `width`, `height`                                      |
 
 Bare text inside a `box` becomes a label. Whitespace between elements is ignored. Unknown tags render as
 `box`, with a warning.
@@ -52,6 +71,8 @@ Bare text inside a `box` becomes a label. Whitespace between elements is ignored
 - No hot reload, no scrolling container, no images, lists are not virtualized, no accessibility work yet.
   There's also no `fetch`, `WebSocket` or `localStorage` in the JS context: JavaScriptCore has none of
   them, so they'd be bridged from Swift like the timers.
+- iOS: multi-line labels sometimes wrap before the full width (UIKit sizes them in two passes). There's no
+  scroll view yet, so long content runs off the screen.
 - Each event looks up its node by walking the tree, and `getNextSibling` scans the parent's children.
   Fine for a demo, not for big trees.
 
@@ -60,5 +81,5 @@ Bare text inside a `box` becomes a label. Whitespace between elements is ignored
 1. `scroll` element (`NSScrollView`), `image`, `toggle` (`NSSwitch`).
 2. `fetch` and `WebSocket` bridged to `URLSession`, and `localStorage` bridged to `UserDefaults`.
 3. Hot reload: watch `js/dist/app.js`, then re-create the `JSContext` and root view.
-4. An iOS host: the same `renderer.ts` with a `UIKit` version of `NativeTree.swift`. JavaScriptCore is
-   also on iOS, so the JS side doesn't change.
+4. Android: the same `renderer.ts` on a JavaScript engine there (JavaScriptCore or Hermes) with a Kotlin
+   view layer. The op protocol is plain arrays, so it carries over.
