@@ -74,6 +74,13 @@ final class UIKitTestDriver: SelfTestDriver {
 		return true
 	}
 
+	func flipToggle() -> Bool {
+		guard let toggle = controls(UISwitch.self).first else { return false }
+		toggle.setOn(!toggle.isOn, animated: false)
+		toggle.sendActions(for: .valueChanged)
+		return true
+	}
+
 	func snapshot(to url: URL) {
 		let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
 			window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)

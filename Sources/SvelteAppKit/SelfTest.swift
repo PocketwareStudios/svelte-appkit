@@ -72,6 +72,12 @@ final class AppKitTestDriver: SelfTestDriver {
 		return true
 	}
 
+	func flipToggle() -> Bool {
+		guard let toggle = controls(NSSwitch.self).first else { return false }
+		toggle.state = toggle.state == .on ? .off : .on
+		return toggle.sendAction(toggle.action, to: toggle.target)
+	}
+
 	func snapshot(to url: URL) {
 		guard let view = window.contentView,
 			  let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }

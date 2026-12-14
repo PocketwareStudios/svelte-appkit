@@ -7,6 +7,7 @@
 	let nextId = 1;
 	let todos = $state<{ id: number; text: string }[]>([]);
 	let logoInfo = $state('logo loading');
+	let showCounter = $state(true);
 
 	$effect(() => {
 		const timer = setInterval(() => seconds++, 1000);
@@ -50,12 +51,18 @@
 	</box>
 
 	<box direction="row" gap={8} align="center">
-		<button onclick={() => count--}>−</button>
-		<text size={16} weight="medium">Count: {count}</text>
-		<button onclick={() => count++}>+</button>
+		<toggle checked={showCounter} onchange={(e) => (showCounter = e.currentTarget.checked)} />
+		<text>Show the counter</text>
 	</box>
-	{#if count !== 0}
-		<text color={count > 0 ? 'accent' : '#c0392b'}>{count > 0 ? 'Positive' : 'Negative'}</text>
+	{#if showCounter}
+		<box direction="row" gap={8} align="center">
+			<button onclick={() => count--}>−</button>
+			<text size={16} weight="medium">Count: {count}</text>
+			<button onclick={() => count++}>+</button>
+		</box>
+		{#if count !== 0}
+			<text color={count > 0 ? 'accent' : '#c0392b'}>{count > 0 ? 'Positive' : 'Negative'}</text>
+		{/if}
 	{/if}
 
 	<box direction="row" gap={8} align="center">

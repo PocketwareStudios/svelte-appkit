@@ -10,6 +10,7 @@ import SvelteNativeCore
 /// - `text`: label — size, weight, color, grow
 /// - `button`: NSButton — disabled, grow; fires `click`
 /// - `input`: NSTextField — value, placeholder, grow, width; fires `input` and `submit`
+/// - `toggle`: NSSwitch — checked, disabled; fires `change` (`checked`)
 /// - `img`: ImageBox (layer-backed) — src, alt, fit, radius, width, height; fires `load` and `error`
 /// - `label`: bare text inside a box
 final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
@@ -76,6 +77,12 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 			view = button
 		case "img":
 			view = ImageBox()
+		case "toggle":
+			let toggle = NodeSwitch()
+			toggle.nodeId = id
+			toggle.target = self
+			toggle.action = #selector(toggleChanged(_:))
+			view = toggle
 		case "input":
 			let field = NodeTextField()
 			field.nodeId = id
@@ -201,6 +208,12 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		}
 
 		switch view {
+		case let toggle as NSSwitch:
+			switch name {
+			case "checked": toggle.state = value.isOn ? .on : .off
+			case "disabled": toggle.isEnabled = !value.isOn
+			default: break
+			}
 		case let box as ImageBox:
 			switch name {
 			case "src": loadImage(id, box, value.string)
@@ -280,6 +293,10 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		onEvent?(sender.nodeId, "click", [:])
 	}
 
+	@objc private func toggleChanged(_ sender: NodeSwitch) {
+		onEvent?(sender.nodeId, "change", ["checked": sender.state == .on])
+	}
+
 	@objc private func inputSubmitted(_ sender: NodeTextField) {
 		onEvent?(sender.nodeId, "submit", ["value": sender.stringValue])
 	}
@@ -339,6 +356,7 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		let f = view.frame
 		var line = String(repeating: "  ", count: depth) + "<\(kind)> [\(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))×\(Int(f.height))]"
 		switch view {
+		case let toggle as NSSwitch: line += toggle.state == .on ? " checked" : " unchecked"
 		case let box as ImageBox: line += " \(box.state)"
 		case let button as NSButton: line += " \"\(button.title)\""
 		case let field as NSTextField: line += " \"\(field.stringValue)\""
@@ -396,6 +414,10 @@ final class ImageBox: NSView {
 	override var intrinsicContentSize: NSSize {
 		image?.size ?? NSSize(width: NSView.noIntrinsicMetric, height: NSView.noIntrinsicMetric)
 	}
+}
+
+final class NodeSwitch: NSSwitch {
+	var nodeId = 0
 }
 
 final class NodeButton: NSButton {

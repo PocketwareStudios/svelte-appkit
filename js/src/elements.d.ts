@@ -23,6 +23,13 @@ declare module 'svelte/elements' {
 			background?: string;
 			radius?: number;
 		};
+		/** An on/off switch (NSSwitch / UISwitch). Put a `text` next to it for its label. */
+		toggle: NativeLayout & {
+			checked?: boolean;
+			disabled?: boolean;
+			/** flipped by the user: `e.currentTarget.checked` is the new state */
+			onchange?: (e: { currentTarget: { checked: boolean } }) => void;
+		};
 		box: NativeLayout & {
 			children?: import('svelte').Snippet;
 			/** `column` (default) or `row` */

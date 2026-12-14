@@ -8,6 +8,7 @@ import UIKit
 /// - `text` / `label`: UILabel (wrapping) — size, weight, color
 /// - `button`: UIButton (gray configuration) — disabled; fires `click`
 /// - `input`: UITextField — value, placeholder; fires `input` and `submit` (Return)
+/// - `toggle`: UISwitch — checked, disabled; fires `change` (`checked`)
 /// - `img`: UIImageView — src, alt, fit, radius, width, height; fires `load` and `error`
 /// - any: grow, width, height
 final class UIKitTree: NativeTree {
@@ -50,6 +51,12 @@ final class UIKitTree: NativeTree {
 			view = button
 		case "img":
 			view = ImageBox()
+		case "toggle":
+			let toggle = UISwitch()
+			toggle.addAction(UIAction { [unowned self, unowned toggle] _ in
+				onEvent?(id, "change", ["checked": toggle.isOn])
+			}, for: .valueChanged)
+			view = toggle
 		case "input":
 			let field = UITextField()
 			field.borderStyle = .roundedRect
@@ -167,6 +174,12 @@ final class UIKitTree: NativeTree {
 		}
 
 		switch view {
+		case let toggle as UISwitch:
+			switch name {
+			case "checked": toggle.setOn(value.isOn, animated: toggle.window != nil)
+			case "disabled": toggle.isEnabled = !value.isOn
+			default: break
+			}
 		case let box as ImageBox:
 			switch name {
 			case "src": loadImage(id, box, value.string)
@@ -285,6 +298,7 @@ final class UIKitTree: NativeTree {
 		let f = view.frame
 		var line = String(repeating: "  ", count: depth) + "<\(kind)> [\(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))×\(Int(f.height))]"
 		switch view {
+		case let toggle as UISwitch: line += toggle.isOn ? " checked" : " unchecked"
 		case let box as ImageBox: line += " \(box.state)"
 		case let button as UIButton: line += " \"\(button.configuration?.title ?? "")\""
 		case let field as UITextField: line += " \"\(field.text ?? "")\""

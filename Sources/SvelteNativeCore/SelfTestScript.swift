@@ -21,6 +21,8 @@ public protocol SelfTestDriver: AnyObject {
 	func scrollMetrics() -> (visible: Double, content: Double)?
 	/// Scrolls the first scroll element to its end.
 	func scrollToEnd() -> Bool
+	/// Flips the first toggle the way a tap does (new state, then the control's action).
+	func flipToggle() -> Bool
 }
 
 /// Clicks through js/src/App.svelte, checking the native view tree after each step, writes
@@ -49,7 +51,9 @@ public final class SelfTestScript {
 			("4-removed-first", { [self] in click("Remove") }),
 			("5-minus-three", { [self] in click("−"); click("−"); click("−") }),
 			("6-twenty-more", { [self] in click("Add 20") }),
-			("7-scrolled-to-end", { [self] in ok(driver.scrollToEnd(), "no scroll view") })
+			("7-scrolled-to-end", { [self] in ok(driver.scrollToEnd(), "no scroll view") }),
+			("8-counter-hidden", { [self] in ok(driver.flipToggle(), "no toggle") }),
+			("9-counter-shown", { [self] in ok(driver.flipToggle(), "no toggle") })
 		]
 		var delay = 0.6
 		for (name, action) in steps {
@@ -79,6 +83,7 @@ public final class SelfTestScript {
 			expect("\"Count: 0\""); expect("\"Nothing to do.\""); absent("Positive")
 			// The logo: decoded natively, then Svelte's onload handler wrote its size in the footer.
 			expect("<img> "); expect("loaded 64×64"); expect("· logo 64×64\"")
+			expect("<toggle> "); expect("] checked")
 		case "2-plus-twice":
 			expect("\"Count: 2\""); expect("\"Positive\"")
 		case "3-two-todos":
@@ -105,6 +110,12 @@ public final class SelfTestScript {
 			ok(driver.isFullyVisible("Item 20"), "\(step): last item not visible after scrolling")
 			ok(!driver.isFullyVisible("Call the choir"), "\(step): first item still visible after scrolling")
 			ok(driver.isFullyVisible("21 to-do(s)"), "\(step): footer pushed off screen")
+		case "8-counter-hidden":
+			// Native switch → onchange → Svelte state → {#if} removes the counter's views.
+			expect("] unchecked"); absent("Count:"); absent("\"Negative\"")
+		case "9-counter-shown":
+			// Recreated from Svelte state: the count survived while hidden.
+			expect("] checked"); expect("\"Count: -1\""); expect("\"Negative\"")
 		default: break
 		}
 		driver.snapshot(to: dir.appendingPathComponent("\(step).png"))
