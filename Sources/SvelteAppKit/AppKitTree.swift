@@ -6,6 +6,7 @@ import SvelteNativeCore
 /// Elements:
 /// - `root`: the window's content (id 0), a vertical stack
 /// - `box`: NSStackView — direction, gap, padding, align, grow, width, height, background, radius
+/// - `scroll`: NSScrollView around a column stack — gap, padding, align (needs grow or height)
 /// - `text`: label — size, weight, color, grow
 /// - `button`: NSButton — disabled, grow; fires `click`
 /// - `input`: NSTextField — value, placeholder, grow, width; fires `input` and `submit`
@@ -32,9 +33,32 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 
 	// MARK: - Operations
 
+	/// The stack holding a container's children: the view itself for a box, the document of a scroll.
+	private func stack(for id: Int) -> NSStackView? {
+		views[id] as? NSStackView ?? (views[id] as? NSScrollView)?.documentView as? NSStackView
+	}
+
 	func create(_ id: Int, kind: String) {
 		let view: NSView
 		switch kind {
+		case "scroll":
+			let scroll = NSScrollView()
+			scroll.drawsBackground = false
+			scroll.hasVerticalScroller = true
+			scroll.autohidesScrollers = true
+			let column = BoxView()
+			column.orientation = .vertical
+			column.spacing = 0
+			column.translatesAutoresizingMaskIntoConstraints = false
+			scroll.documentView = column
+			let clip = scroll.contentView
+			NSLayoutConstraint.activate([
+				column.topAnchor.constraint(equalTo: clip.topAnchor),
+				column.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
+				column.widthAnchor.constraint(equalTo: clip.widthAnchor)
+			])
+			ids[ObjectIdentifier(column)] = id // so its children find their parent's id
+			view = scroll
 		case "box":
 			let stack = BoxView()
 			stack.orientation = .vertical
@@ -67,6 +91,7 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 
 	func release(_ id: Int) {
 		guard let view = views.removeValue(forKey: id) else { return }
+		if let column = (view as? NSScrollView)?.documentView { ids[ObjectIdentifier(column)] = nil }
 		if let stack = view.superview as? NSStackView { stack.removeArrangedSubview(view) }
 		view.removeFromSuperview()
 		ids[ObjectIdentifier(view)] = nil
@@ -86,7 +111,7 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 	}
 
 	func setChildren(_ id: Int, _ ids: [Int]) {
-		guard let stack = views[id] as? NSStackView else { return }
+		guard let stack = stack(for: id) else { return }
 		let wanted = ids.compactMap { views[$0] }
 		if stack.arrangedSubviews != wanted {
 			for view in stack.arrangedSubviews {
@@ -95,19 +120,24 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 			}
 			for view in wanted { stack.addArrangedSubview(view) }
 		}
-		// `grow`: lowest hugging along the stack's axis, so the element takes the free space.
+		// `grow`: lowest hugging along the stack's axis, so the element takes the free space. The
+		// stack then has to fill (gravity areas would keep every child at its natural size).
+		let axis: NSLayoutConstraint.Orientation = stack.orientation == .horizontal ? .horizontal : .vertical
+		var anyGrows = false
 		for childId in ids {
 			guard let view = views[childId] else { continue }
-			let axis: NSLayoutConstraint.Orientation = stack.orientation == .horizontal ? .horizontal : .vertical
-			view.setContentHuggingPriority(grows.contains(childId) ? .init(1) : .init(250), for: axis)
+			let grows = grows.contains(childId)
+			anyGrows = anyGrows || grows
+			view.setContentHuggingPriority(grows ? .init(1) : .init(250), for: axis)
 		}
+		stack.distribution = anyGrows ? .fill : .gravityAreas
 		layoutCrossAxis(id)
 	}
 
 	/// NSStackView has no "fill" alignment: children that fill the cross axis (the default in a
 	/// column, `align="fill"` in a row) get a constraint to the stack's size, minus its padding.
 	private func layoutCrossAxis(_ id: Int) {
-		guard let stack = views[id] as? NSStackView else { return }
+		guard let stack = stack(for: id) else { return }
 		let horizontal = stack.orientation == .horizontal
 		let align = crossAlign[id]
 		let fill = align == "fill" || (align == nil && !horizontal)
@@ -149,8 +179,7 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		default: break
 		}
 
-		switch view {
-		case let stack as NSStackView:
+		if let stack = stack(for: id) {
 			switch name {
 			case "direction":
 				stack.orientation = string == "row" ? .horizontal : .vertical
@@ -165,6 +194,10 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 				layoutCrossAxis(id)
 			default: break
 			}
+			return
+		}
+
+		switch view {
 		case let button as NSButton:
 			if name == "disabled" { button.isEnabled = !value.isOn }
 		case let field as NSTextField where field.isEditable:
@@ -274,8 +307,11 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		case let field as NSTextField: line += " \"\(field.stringValue)\""
 		default: break
 		}
+		if let scroll = view as? NSScrollView, let column = scroll.documentView {
+			line += " content \(Int(column.frame.height)) at \(Int(scroll.contentView.bounds.minY))"
+		}
 		var out = line + "\n"
-		if let stack = view as? NSStackView {
+		if let stack = (view as? NSStackView) ?? (view as? NSScrollView)?.documentView as? NSStackView {
 			for child in stack.arrangedSubviews { out += describe(child, depth: depth + 1) }
 		}
 		return out

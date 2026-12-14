@@ -14,6 +14,13 @@ public protocol SelfTestDriver: AnyObject {
 	func describeTree() -> String
 	/// Writes a PNG of the window.
 	func snapshot(to url: URL)
+	/// Is a label whose text contains `text` entirely on screen (inside the window and not clipped
+	/// by a scroll view)?
+	func isFullyVisible(_ text: String) -> Bool
+	/// The first scroll element's visible height and content height, in points.
+	func scrollMetrics() -> (visible: Double, content: Double)?
+	/// Scrolls the first scroll element to its end.
+	func scrollToEnd() -> Bool
 }
 
 /// Clicks through js/src/App.svelte, checking the native view tree after each step, writes
@@ -40,7 +47,9 @@ public final class SelfTestScript {
 				ok(driver.type("Call the choir"), "type"); ok(driver.submit(), "submit")
 			}),
 			("4-removed-first", { [self] in click("Remove") }),
-			("5-minus-three", { [self] in click("−"); click("−"); click("−") })
+			("5-minus-three", { [self] in click("−"); click("−"); click("−") }),
+			("6-twenty-more", { [self] in click("Add 20") }),
+			("7-scrolled-to-end", { [self] in ok(driver.scrollToEnd(), "no scroll view") })
 		]
 		var delay = 0.6
 		for (name, action) in steps {
@@ -78,6 +87,22 @@ public final class SelfTestScript {
 			absent("\"Buy milk\""); expect("\"Call the choir\""); expect("\"1 to-do(s)")
 		case "5-minus-three":
 			expect("\"Count: -1\""); expect("\"Negative\"")
+		case "6-twenty-more":
+			expect("\"Item 20\""); expect("\"21 to-do(s)")
+			if let m = driver.scrollMetrics() {
+				ok(m.content > m.visible + 1, "\(step): list doesn't overflow its scroll view (\(m))")
+				ok(m.visible > 40, "\(step): scroll view has no room (\(m))")
+			} else {
+				ok(false, "\(step): no scroll view")
+			}
+			// The footer sits below the scroll view and stays on screen; the end of the list doesn't.
+			ok(driver.isFullyVisible("21 to-do(s)"), "\(step): footer pushed off screen")
+			ok(driver.isFullyVisible("Call the choir"), "\(step): first item hidden")
+			ok(!driver.isFullyVisible("Item 20"), "\(step): last item visible before scrolling")
+		case "7-scrolled-to-end":
+			ok(driver.isFullyVisible("Item 20"), "\(step): last item not visible after scrolling")
+			ok(!driver.isFullyVisible("Call the choir"), "\(step): first item still visible after scrolling")
+			ok(driver.isFullyVisible("21 to-do(s)"), "\(step): footer pushed off screen")
 		default: break
 		}
 		driver.snapshot(to: dir.appendingPathComponent("\(step).png"))

@@ -29,7 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 			root.topAnchor.constraint(equalTo: content.topAnchor),
 			root.leadingAnchor.constraint(equalTo: content.leadingAnchor),
 			root.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-			root.bottomAnchor.constraint(lessThanOrEqualTo: content.bottomAnchor)
+			root.bottomAnchor.constraint(equalTo: content.bottomAnchor) // fills the window: `grow` can use the height
 		])
 		window.contentView = content
 

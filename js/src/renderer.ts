@@ -7,7 +7,8 @@
  * node becomes an AppKit view. Events come back through `__dispatch`.
  *
  * Element kinds (see Sources/SvelteAppKit/NativeTree.swift):
- * - containers: `root` (the window), `box` (a stack: direction, gap, padding, align, ...)
+ * - containers: `root` (the window), `box` (a stack: direction, gap, padding, align, ...),
+ *   `scroll` (a column inside a native scroll view)
  * - labels: `text`, `button` — their text is all the text nodes inside them, joined
  * - leaves: `input`
  * Bare text inside a container becomes a native `label`.
@@ -50,7 +51,7 @@ export class RNode {
 	}
 }
 
-const CONTAINERS = new Set(['root', 'box']);
+const CONTAINERS = new Set(['root', 'box', 'scroll']);
 const LABELS = new Set(['text', 'button']);
 const LEAVES = new Set(['input']);
 const warned = new Set<string>();

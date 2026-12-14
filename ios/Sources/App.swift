@@ -38,7 +38,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 			root.topAnchor.constraint(equalTo: guide.topAnchor),
 			root.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
 			root.trailingAnchor.constraint(equalTo: guide.trailingAnchor),
-			root.bottomAnchor.constraint(lessThanOrEqualTo: guide.bottomAnchor)
+			root.bottomAnchor.constraint(equalTo: guide.bottomAnchor) // fills the screen: `grow` can use the height
 		])
 
 		let window = UIWindow(windowScene: windowScene)

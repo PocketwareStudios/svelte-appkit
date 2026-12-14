@@ -43,6 +43,37 @@ final class UIKitTestDriver: SelfTestDriver {
 
 	func describeTree() -> String { tree.describe() }
 
+	func isFullyVisible(_ text: String) -> Bool {
+		controls(UILabel.self).contains { label in
+			guard label.text?.contains(text) == true, !label.isHidden else { return false }
+			let rect = label.convert(label.bounds, to: window).insetBy(dx: 1, dy: 1)
+			guard window.bounds.contains(rect) else { return false }
+			// Clipped by a scroll view on the way up?
+			var ancestor = label.superview
+			while let view = ancestor {
+				if let scroll = view as? UIScrollView, !scroll.convert(scroll.bounds, to: window).contains(rect) {
+					return false
+				}
+				ancestor = view.superview
+			}
+			return true
+		}
+	}
+
+	private var scrollView: ScrollBox? { controls(ScrollBox.self).first }
+
+	func scrollMetrics() -> (visible: Double, content: Double)? {
+		guard let scroll = scrollView else { return nil }
+		return (scroll.bounds.height, scroll.contentSize.height)
+	}
+
+	func scrollToEnd() -> Bool {
+		guard let scroll = scrollView else { return false }
+		let end = scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom
+		scroll.setContentOffset(CGPoint(x: 0, y: max(-scroll.adjustedContentInset.top, end)), animated: false)
+		return true
+	}
+
 	func snapshot(to url: URL) {
 		let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
 			window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)

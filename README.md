@@ -54,12 +54,14 @@ App.svelte ──► js/src/renderer.ts ──batch of ops──► NativeTree.s
 | Element  | macOS / iOS view                 | Attributes / events                                                                                          |
 | -------- | ---------------- | ------------------------------------------------------------------------------------------------------------ |
 | `box`    | `NSStackView` / `UIStackView`    | `direction` (`column`\|`row`), `gap`, `padding`, `align` (`start`\|`center`\|`end`\|`fill`), `background`, `radius` |
+| `scroll` | `NSScrollView` / `UIScrollView` around a column | `gap`, `padding`, `align`, `background`, `radius`. Has no size of its own: give it `grow` or `height` |
 | `text`   | `NSTextField` label / `UILabel`  | `size`, `weight`, `color` (`#hex`, `secondary`, `accent`, `label`); its text is all the text inside it      |
 | `button` | `NSButton` / `UIButton`          | `disabled`; `onclick`                                                                                        |
 | `input`  | `NSTextField` / `UITextField`    | `value`, `placeholder`; `oninput` (`e.currentTarget.value`), `onsubmit` (Return)                             |
 | any      |                                  | `grow` (take the free space along the parent's axis), `width`, `height`                                      |
 
-Bare text inside a `box` becomes a label. Whitespace between elements is ignored. Unknown tags render as
+The root fills the window (or the screen's safe area), so `grow` on the outer box, and then on a `scroll`
+inside it, gives the list all the remaining height. Bare text inside a `box` becomes a label. Whitespace between elements is ignored. Unknown tags render as
 `box`, with a warning.
 
 ## Limits (by design of Svelte's custom renderers, or not done yet)
@@ -68,17 +70,17 @@ Bare text inside a `box` becomes a label. Whitespace between elements is ignored
   attributes above.
 - Not allowed by Svelte with a custom renderer: `bind:` on elements (use `value` + `oninput`),
   transitions and animations, `{@html}`, `<svelte:window>`/`<svelte:head>`, and the legacy `on:` directive.
-- No hot reload, no scrolling container, no images, lists are not virtualized, no accessibility work yet.
+- No hot reload, no horizontal scrolling, no images, lists are not virtualized, no accessibility work yet.
   There's also no `fetch`, `WebSocket` or `localStorage` in the JS context: JavaScriptCore has none of
   them, so they'd be bridged from Swift like the timers.
-- iOS: multi-line labels sometimes wrap before the full width (UIKit sizes them in two passes). There's no
-  scroll view yet, so long content runs off the screen.
+- iOS: multi-line labels sometimes wrap before the full width (UIKit sizes them in two passes).
+- Every row of a long list is a real view (no recycling): fine for dozens, not thousands.
 - Each event looks up its node by walking the tree, and `getNextSibling` scans the parent's children.
   Fine for a demo, not for big trees.
 
 ## Possible next steps
 
-1. `scroll` element (`NSScrollView`), `image`, `toggle` (`NSSwitch`).
+1. `image`, `toggle` (`NSSwitch` / `UISwitch`), horizontal `scroll`.
 2. `fetch` and `WebSocket` bridged to `URLSession`, and `localStorage` bridged to `UserDefaults`.
 3. Hot reload: watch `js/dist/app.js`, then re-create the `JSContext` and root view.
 4. Android: the same `renderer.ts` on a JavaScript engine there (JavaScriptCore or Hermes) with a Kotlin

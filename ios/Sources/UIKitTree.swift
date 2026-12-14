@@ -4,6 +4,7 @@ import UIKit
 /// The iOS view layer: one UIKit view per node id (see SvelteNativeCore/NativeOps.swift).
 ///
 /// - `root` (id 0) and `box`: UIStackView — direction, gap, padding, align, background, radius
+/// - `scroll`: UIScrollView around a column stack — gap, padding, align (needs grow or height)
 /// - `text` / `label`: UILabel (wrapping) — size, weight, color
 /// - `button`: UIButton (gray configuration) — disabled; fires `click`
 /// - `input`: UITextField — value, placeholder; fires `input` and `submit` (Return)
@@ -25,9 +26,18 @@ final class UIKitTree: NativeTree {
 		ids[ObjectIdentifier(root)] = 0
 	}
 
+	/// The stack holding a container's children: the view itself for a box, the column of a scroll.
+	private func stack(for id: Int) -> UIStackView? {
+		views[id] as? UIStackView ?? (views[id] as? ScrollBox)?.column
+	}
+
 	func create(_ id: Int, kind: String) {
 		let view: UIView
 		switch kind {
+		case "scroll":
+			let scroll = ScrollBox()
+			ids[ObjectIdentifier(scroll.column)] = id // so its children find their parent's id
+			view = scroll
 		case "text", "label":
 			let label = UILabel()
 			label.numberOfLines = 0
@@ -62,6 +72,7 @@ final class UIKitTree: NativeTree {
 
 	func release(_ id: Int) {
 		guard let view = views.removeValue(forKey: id) else { return }
+		if let scroll = view as? ScrollBox { ids[ObjectIdentifier(scroll.column)] = nil }
 		view.removeFromSuperview() // also removes it from a stack's arranged subviews
 		ids[ObjectIdentifier(view)] = nil
 		kinds[id] = nil
@@ -80,7 +91,7 @@ final class UIKitTree: NativeTree {
 	}
 
 	func setChildren(_ id: Int, _ children: [Int]) {
-		guard let stack = views[id] as? UIStackView else { return }
+		guard let stack = stack(for: id) else { return }
 		let wanted = children.compactMap { views[$0] }
 		if stack.arrangedSubviews.filter({ !($0 is Spacer) }) != wanted {
 			for view in stack.arrangedSubviews { view.removeFromSuperview() }
@@ -133,8 +144,7 @@ final class UIKitTree: NativeTree {
 		default: break
 		}
 
-		switch view {
-		case let stack as UIStackView:
+		if let stack = stack(for: id) {
 			switch name {
 			case "direction":
 				stack.axis = value.string == "row" ? .horizontal : .vertical
@@ -150,6 +160,10 @@ final class UIKitTree: NativeTree {
 				applyAlignment(id, stack)
 			default: break
 			}
+			return
+		}
+
+		switch view {
 		case let button as UIButton:
 			if name == "disabled" { button.isEnabled = !value.isOn }
 		case let field as UITextField:
@@ -236,7 +250,11 @@ final class UIKitTree: NativeTree {
 		default: break
 		}
 		var out = line + "\n"
-		if let stack = view as? UIStackView {
+		if let scroll = view as? ScrollBox {
+			out.removeLast() // the newline: add the content size to the scroll's line
+			out += " content \(Int(scroll.contentSize.height)) at \(Int(scroll.contentOffset.y))\n"
+		}
+		if let stack = (view as? UIStackView) ?? (view as? ScrollBox)?.column {
 			for child in stack.arrangedSubviews where !(child is Spacer) { out += describe(child, depth: depth + 1) }
 		}
 		return out
@@ -245,3 +263,26 @@ final class UIKitTree: NativeTree {
 
 /// Takes a stack's free space when none of its children has `grow`.
 private final class Spacer: UIView {}
+
+/// `scroll`: a vertical UIScrollView whose content is a column stack as wide as the scroll view.
+final class ScrollBox: UIScrollView {
+	let column = UIStackView()
+
+	init() {
+		super.init(frame: .zero)
+		alwaysBounceVertical = true
+		column.axis = .vertical
+		column.alignment = .fill
+		column.translatesAutoresizingMaskIntoConstraints = false
+		addSubview(column)
+		NSLayoutConstraint.activate([
+			column.topAnchor.constraint(equalTo: contentLayoutGuide.topAnchor),
+			column.bottomAnchor.constraint(equalTo: contentLayoutGuide.bottomAnchor),
+			column.leadingAnchor.constraint(equalTo: contentLayoutGuide.leadingAnchor),
+			column.trailingAnchor.constraint(equalTo: contentLayoutGuide.trailingAnchor),
+			column.widthAnchor.constraint(equalTo: frameLayoutGuide.widthAnchor)
+		])
+	}
+
+	required init?(coder: NSCoder) { fatalError("not used") }
+}

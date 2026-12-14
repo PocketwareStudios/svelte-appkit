@@ -40,6 +40,38 @@ final class AppKitTestDriver: SelfTestDriver {
 
 	func describeTree() -> String { tree.describe() }
 
+	func isFullyVisible(_ text: String) -> Bool {
+		guard let content = window.contentView else { return false }
+		return controls(NSTextField.self).contains { label in
+			guard !label.isEditable, label.stringValue.contains(text), !label.isHiddenOrHasHiddenAncestor else { return false }
+			let rect = label.convert(label.bounds, to: nil).insetBy(dx: 1, dy: 1)
+			guard content.convert(content.bounds, to: nil).contains(rect) else { return false }
+			// Clipped by a scroll view on the way up?
+			var ancestor = label.superview
+			while let view = ancestor {
+				if let clip = view as? NSClipView, !clip.convert(clip.bounds, to: nil).contains(rect) { return false }
+				ancestor = view.superview
+			}
+			return true
+		}
+	}
+
+	private var scrollView: NSScrollView? { controls(NSScrollView.self).first }
+
+	func scrollMetrics() -> (visible: Double, content: Double)? {
+		guard let scroll = scrollView, let column = scroll.documentView else { return nil }
+		return (scroll.contentView.bounds.height, column.frame.height)
+	}
+
+	func scrollToEnd() -> Bool {
+		guard let scroll = scrollView, let column = scroll.documentView else { return false }
+		let clip = scroll.contentView
+		// The column is flipped (y grows downward): its end is at height - visible height.
+		clip.scroll(to: NSPoint(x: 0, y: max(0, column.frame.height - clip.bounds.height)))
+		scroll.reflectScrolledClipView(clip)
+		return true
+	}
+
 	func snapshot(to url: URL) {
 		guard let view = window.contentView,
 			  let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
