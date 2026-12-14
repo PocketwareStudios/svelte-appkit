@@ -58,6 +58,7 @@ App.svelte ──► js/src/renderer.ts ──batch of ops──► NativeTree.s
 | `text`   | `NSTextField` label / `UILabel`  | `size`, `weight`, `color` (`#hex`, `secondary`, `accent`, `label`); its text is all the text inside it      |
 | `button` | `NSButton` / `UIButton`          | `disabled`; `onclick`                                                                                        |
 | `input`  | `NSTextField` / `UITextField`    | `value`, `placeholder`; `oninput` (`e.currentTarget.value`), `onsubmit` (Return)                             |
+| `img`    | layer-backed `NSView` / `UIImageView` | `src` (`data:`, `http(s)://`, `file://`), `alt`, `fit` (`contain`\|`cover`\|`fill`), `radius`; `onload` (`naturalWidth`/`naturalHeight` on `currentTarget`), `onerror` |
 | any      |                                  | `grow` (take the free space along the parent's axis), `width`, `height`                                      |
 
 The root fills the window (or the screen's safe area), so `grow` on the outer box, and then on a `scroll`
@@ -70,9 +71,11 @@ inside it, gives the list all the remaining height. Bare text inside a `box` bec
   attributes above.
 - Not allowed by Svelte with a custom renderer: `bind:` on elements (use `value` + `oninput`),
   transitions and animations, `{@html}`, `<svelte:window>`/`<svelte:head>`, and the legacy `on:` directive.
-- No hot reload, no horizontal scrolling, no images, lists are not virtualized, no accessibility work yet.
+- No hot reload, no horizontal scrolling, lists are not virtualized, no accessibility work yet.
   There's also no `fetch`, `WebSocket` or `localStorage` in the JS context: JavaScriptCore has none of
   them, so they'd be bridged from Swift like the timers.
+- Images are cached in memory by `src` (`SvelteNativeCore/ImageLoader.swift`), with no disk cache. Plain
+  `http://` URLs are blocked by iOS's App Transport Security unless the app's Info.plist allows them.
 - iOS: multi-line labels sometimes wrap before the full width (UIKit sizes them in two passes).
 - Every row of a long list is a real view (no recycling): fine for dozens, not thousands.
 - Each event looks up its node by walking the tree, and `getNextSibling` scans the parent's children.
@@ -80,7 +83,7 @@ inside it, gives the list all the remaining height. Bare text inside a `box` bec
 
 ## Possible next steps
 
-1. `image`, `toggle` (`NSSwitch` / `UISwitch`), horizontal `scroll`.
+1. `toggle` (`NSSwitch` / `UISwitch`), horizontal `scroll`, bundled image assets (today: data/http/file URLs).
 2. `fetch` and `WebSocket` bridged to `URLSession`, and `localStorage` bridged to `UserDefaults`.
 3. Hot reload: watch `js/dist/app.js`, then re-create the `JSContext` and root view.
 4. Android: the same `renderer.ts` on a JavaScript engine there (JavaScriptCore or Hermes) with a Kotlin

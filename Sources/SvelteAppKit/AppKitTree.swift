@@ -10,6 +10,7 @@ import SvelteNativeCore
 /// - `text`: label — size, weight, color, grow
 /// - `button`: NSButton — disabled, grow; fires `click`
 /// - `input`: NSTextField — value, placeholder, grow, width; fires `input` and `submit`
+/// - `img`: ImageBox (layer-backed) — src, alt, fit, radius, width, height; fires `load` and `error`
 /// - `label`: bare text inside a box
 final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 	private(set) var views: [Int: NSView] = [:]
@@ -73,6 +74,8 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 			button.nodeId = id
 			button.bezelStyle = .push
 			view = button
+		case "img":
+			view = ImageBox()
 		case "input":
 			let field = NodeTextField()
 			field.nodeId = id
@@ -198,6 +201,16 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		}
 
 		switch view {
+		case let box as ImageBox:
+			switch name {
+			case "src": loadImage(id, box, value.string)
+			case "fit": box.fit = string ?? "contain"
+			case "alt":
+				box.setAccessibilityElement(string != nil)
+				box.setAccessibilityRole(.image)
+				box.setAccessibilityLabel(string)
+			default: break
+			}
 		case let button as NSButton:
 			if name == "disabled" { button.isEnabled = !value.isOn }
 		case let field as NSTextField where field.isEditable:
@@ -218,6 +231,29 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 			default: break
 			}
 		default: break
+		}
+	}
+
+	/// Loads `src` into the image box, then fires `load` (with the natural size, in pixels) or `error`.
+	/// A load that finishes after `src` changed again (or after the view was released) is dropped.
+	private func loadImage(_ id: Int, _ box: ImageBox, _ src: String?) {
+		box.src = src
+		box.image = nil
+		guard let src, !src.isEmpty else {
+			box.state = "empty"
+			return
+		}
+		box.state = "loading"
+		ImageLoader.shared.load(src) { [weak self, weak box] data in
+			guard let self, let box, box.src == src, views[id] === box else { return }
+			if let data, let image = NSImage(data: data), let pixels = image.representations.first {
+				box.image = image
+				box.state = "loaded \(pixels.pixelsWide)×\(pixels.pixelsHigh)"
+				onEvent?(id, "load", ["naturalWidth": pixels.pixelsWide, "naturalHeight": pixels.pixelsHigh])
+			} else {
+				box.state = "failed"
+				onEvent?(id, "error", [:])
+			}
 		}
 	}
 
@@ -303,6 +339,7 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		let f = view.frame
 		var line = String(repeating: "  ", count: depth) + "<\(kind)> [\(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))×\(Int(f.height))]"
 		switch view {
+		case let box as ImageBox: line += " \(box.state)"
 		case let button as NSButton: line += " \"\(button.title)\""
 		case let field as NSTextField: line += " \"\(field.stringValue)\""
 		default: break
@@ -321,6 +358,44 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 /// A stack whose coordinates start at the top, like a page.
 final class BoxView: NSStackView {
 	override var isFlipped: Bool { true }
+}
+
+/// `img`: draws its image as the layer's contents, scaled per `fit`; its natural size is the
+/// image's, until `width`/`height` say otherwise.
+final class ImageBox: NSView {
+	var src: String?
+	/// For describe(): empty, loading, loaded W×H, failed.
+	var state = "empty"
+	var image: NSImage? {
+		didSet {
+			invalidateIntrinsicContentSize()
+			needsDisplay = true
+		}
+	}
+	var fit = "contain" { didSet { needsDisplay = true } }
+
+	init() {
+		super.init(frame: .zero)
+		wantsLayer = true
+		layer?.masksToBounds = true
+	}
+
+	required init?(coder: NSCoder) { fatalError("not used") }
+
+	override var wantsUpdateLayer: Bool { true }
+
+	override func updateLayer() {
+		layer?.contents = image
+		layer?.contentsGravity = switch fit {
+		case "cover": .resizeAspectFill
+		case "fill": .resize
+		default: .resizeAspect
+		}
+	}
+
+	override var intrinsicContentSize: NSSize {
+		image?.size ?? NSSize(width: NSView.noIntrinsicMetric, height: NSView.noIntrinsicMetric)
+	}
 }
 
 final class NodeButton: NSButton {

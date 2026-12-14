@@ -77,6 +77,8 @@ public final class SelfTestScript {
 		switch step {
 		case "1-initial":
 			expect("\"Count: 0\""); expect("\"Nothing to do.\""); absent("Positive")
+			// The logo: decoded natively, then Svelte's onload handler wrote its size in the footer.
+			expect("<img> "); expect("loaded 64×64"); expect("· logo 64×64\"")
 		case "2-plus-twice":
 			expect("\"Count: 2\""); expect("\"Positive\"")
 		case "3-two-todos":

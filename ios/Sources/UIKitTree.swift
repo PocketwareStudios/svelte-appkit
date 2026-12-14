@@ -8,6 +8,7 @@ import UIKit
 /// - `text` / `label`: UILabel (wrapping) — size, weight, color
 /// - `button`: UIButton (gray configuration) — disabled; fires `click`
 /// - `input`: UITextField — value, placeholder; fires `input` and `submit` (Return)
+/// - `img`: UIImageView — src, alt, fit, radius, width, height; fires `load` and `error`
 /// - any: grow, width, height
 final class UIKitTree: NativeTree {
 	private(set) var views: [Int: UIView] = [:]
@@ -47,6 +48,8 @@ final class UIKitTree: NativeTree {
 			let button = UIButton(configuration: .gray())
 			button.addAction(UIAction { [unowned self] _ in onEvent?(id, "click", [:]) }, for: .primaryActionTriggered)
 			view = button
+		case "img":
+			view = ImageBox()
 		case "input":
 			let field = UITextField()
 			field.borderStyle = .roundedRect
@@ -164,6 +167,21 @@ final class UIKitTree: NativeTree {
 		}
 
 		switch view {
+		case let box as ImageBox:
+			switch name {
+			case "src": loadImage(id, box, value.string)
+			case "fit":
+				box.contentMode = switch value.string {
+				case "cover": .scaleAspectFill
+				case "fill": .scaleToFill
+				default: .scaleAspectFit
+				}
+			case "alt":
+				box.isAccessibilityElement = value.string != nil
+				box.accessibilityTraits = .image
+				box.accessibilityLabel = value.string
+			default: break
+			}
 		case let button as UIButton:
 			if name == "disabled" { button.isEnabled = !value.isOn }
 		case let field as UITextField:
@@ -200,6 +218,29 @@ final class UIKitTree: NativeTree {
 		case ("fill", _): stack.alignment = .fill
 		case (_, true): stack.alignment = .center
 		default: stack.alignment = .fill
+		}
+	}
+
+	/// Loads `src` into the image view, then fires `load` (with the natural size, in pixels) or `error`.
+	/// A load that finishes after `src` changed again (or after the view was released) is dropped.
+	private func loadImage(_ id: Int, _ box: ImageBox, _ src: String?) {
+		box.src = src
+		box.image = nil
+		guard let src, !src.isEmpty else {
+			box.state = "empty"
+			return
+		}
+		box.state = "loading"
+		ImageLoader.shared.load(src) { [weak self, weak box] data in
+			guard let self, let box, box.src == src, views[id] === box else { return }
+			if let data, let image = UIImage(data: data), let cg = image.cgImage {
+				box.image = image
+				box.state = "loaded \(cg.width)×\(cg.height)"
+				onEvent?(id, "load", ["naturalWidth": cg.width, "naturalHeight": cg.height])
+			} else {
+				box.state = "failed"
+				onEvent?(id, "error", [:])
+			}
 		}
 	}
 
@@ -244,6 +285,7 @@ final class UIKitTree: NativeTree {
 		let f = view.frame
 		var line = String(repeating: "  ", count: depth) + "<\(kind)> [\(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))×\(Int(f.height))]"
 		switch view {
+		case let box as ImageBox: line += " \(box.state)"
 		case let button as UIButton: line += " \"\(button.configuration?.title ?? "")\""
 		case let field as UITextField: line += " \"\(field.text ?? "")\""
 		case let label as UILabel: line += " \"\(label.text ?? "")\""
@@ -263,6 +305,22 @@ final class UIKitTree: NativeTree {
 
 /// Takes a stack's free space when none of its children has `grow`.
 private final class Spacer: UIView {}
+
+/// `img`: a UIImageView that remembers its `src` and load state; its natural size is the image's,
+/// until `width`/`height` say otherwise.
+final class ImageBox: UIImageView {
+	var src: String?
+	/// For describe(): empty, loading, loaded W×H, failed.
+	var state = "empty"
+
+	init() {
+		super.init(frame: .zero)
+		contentMode = .scaleAspectFit
+		clipsToBounds = true
+	}
+
+	required init?(coder: NSCoder) { fatalError("not used") }
+}
 
 /// `scroll`: a vertical UIScrollView whose content is a column stack as wide as the scroll view.
 final class ScrollBox: UIScrollView {

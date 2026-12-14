@@ -44,6 +44,14 @@ declare module 'svelte/elements' {
 		// `color` already exists: `#rrggbb`, or `secondary` / `accent` / `label` (system colors)
 	}
 	interface HTMLButtonAttributes extends NativeLayout {}
+	// <img>: `src` (data: or http(s) URL), `alt`, `width`, `height`; `onload` / `onerror`
+	// (`e.currentTarget.naturalWidth` / `naturalHeight` after a load). `width`/`height` already exist.
+	interface HTMLImgAttributes {
+		/** `contain` (default: whole image, letterboxed), `cover` (fills, cropped), `fill` (stretched) */
+		fit?: 'contain' | 'cover' | 'fill';
+		radius?: number;
+		grow?: boolean;
+	}
 	// <input>: `value`, `placeholder`, `oninput` (each keystroke) and `onsubmit` (Return)
 	interface HTMLInputAttributes extends NativeLayout {
 		onsubmit?: import('svelte/elements').EventHandler<SubmitEvent, HTMLInputElement> | null;

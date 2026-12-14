@@ -1,9 +1,12 @@
 <script lang="ts">
+	import logo from './logo';
+
 	let count = $state(0);
 	let seconds = $state(0);
 	let draft = $state('');
 	let nextId = 1;
 	let todos = $state<{ id: number; text: string }[]>([]);
+	let logoInfo = $state('logo loading');
 
 	$effect(() => {
 		const timer = setInterval(() => seconds++, 1000);
@@ -27,8 +30,24 @@
 </script>
 
 <box gap={12} padding={20} grow>
-	<text size={22} weight="bold">Svelte on AppKit</text>
-	<text color="secondary">Native views, driven by a Svelte custom renderer.</text>
+	<box direction="row" gap={12} align="center">
+		<img
+			src={logo}
+			alt="Logo"
+			width={48}
+			height={48}
+			radius={10}
+			onload={(e) => {
+				const img = e.currentTarget as HTMLImageElement;
+				logoInfo = `logo ${img.naturalWidth}×${img.naturalHeight}`;
+			}}
+			onerror={() => (logoInfo = 'logo failed')}
+		/>
+		<box gap={4} grow>
+			<text size={22} weight="bold">Svelte, natively</text>
+			<text color="secondary">Native views, driven by a Svelte custom renderer.</text>
+		</box>
+	</box>
 
 	<box direction="row" gap={8} align="center">
 		<button onclick={() => count--}>−</button>
@@ -63,5 +82,5 @@
 		{/each}
 	</scroll>
 
-	<text color="secondary" size={11}>{todos.length} to-do(s) · running for {seconds}s</text>
+	<text color="secondary" size={11}>{todos.length} to-do(s) · running for {seconds}s · {logoInfo}</text>
 </box>
