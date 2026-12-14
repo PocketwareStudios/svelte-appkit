@@ -81,6 +81,16 @@ final class UIKitTestDriver: SelfTestDriver {
 		return true
 	}
 
+	func slide(to value: Double?, release: Bool) -> Bool {
+		guard let slider = controls(NodeSlider.self).first else { return false }
+		if let value {
+			slider.value = Float(value)
+			slider.sendActions(for: .valueChanged) // what each drag step does
+		}
+		if release { slider.sendActions(for: .touchUpInside) } // lifting the finger
+		return true
+	}
+
 	func snapshot(to url: URL) {
 		let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
 			window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)

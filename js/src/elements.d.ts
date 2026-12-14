@@ -30,6 +30,20 @@ declare module 'svelte/elements' {
 			/** flipped by the user: `e.currentTarget.checked` is the new state */
 			onchange?: (e: { currentTarget: { checked: boolean } }) => void;
 		};
+		/** A horizontal slider (NSSlider / UISlider). Values snap to `step` (none: continuous). */
+		slider: NativeLayout & {
+			value?: number;
+			/** default 0 */
+			min?: number;
+			/** default 100 */
+			max?: number;
+			step?: number;
+			disabled?: boolean;
+			/** while dragging: `e.currentTarget.value` */
+			oninput?: (e: { currentTarget: { value: number } }) => void;
+			/** once, when released */
+			onchange?: (e: { currentTarget: { value: number } }) => void;
+		};
 		box: NativeLayout & {
 			children?: import('svelte').Snippet;
 			/** `column` (default) or `row` */

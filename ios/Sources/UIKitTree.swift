@@ -8,6 +8,7 @@ import UIKit
 /// - `text` / `label`: UILabel (wrapping) — size, weight, color
 /// - `button`: UIButton (gray configuration) — disabled; fires `click`
 /// - `input`: UITextField — value, placeholder; fires `input` and `submit` (Return)
+/// - `slider`: UISlider — value, min, max, step, disabled; fires `input` (dragging) and `change` (released)
 /// - `toggle`: UISwitch — checked, disabled; fires `change` (`checked`)
 /// - `img`: UIImageView — src, alt, fit, radius, width, height; fires `load` and `error`
 /// - any: grow, width, height
@@ -51,6 +52,23 @@ final class UIKitTree: NativeTree {
 			view = button
 		case "img":
 			view = ImageBox()
+		case "slider":
+			let slider = NodeSlider()
+			slider.minimumValue = 0
+			slider.maximumValue = 100
+			// Continuous while dragging: snap to `step`, then `input` when the value changed.
+			slider.addAction(UIAction { [unowned self, unowned slider] _ in
+				let value = slider.snap(Double(slider.value))
+				slider.value = Float(value)
+				slider.wanted = value
+				guard value != slider.lastSent else { return }
+				slider.lastSent = value
+				onEvent?(id, "input", ["value": value])
+			}, for: .valueChanged)
+			slider.addAction(UIAction { [unowned self, unowned slider] _ in
+				onEvent?(id, "change", ["value": Double(slider.value)])
+			}, for: [.touchUpInside, .touchUpOutside, .touchCancel])
+			view = slider
 		case "toggle":
 			let toggle = UISwitch()
 			toggle.addAction(UIAction { [unowned self, unowned toggle] _ in
@@ -174,6 +192,16 @@ final class UIKitTree: NativeTree {
 		}
 
 		switch view {
+		case let slider as NodeSlider:
+			switch name {
+			case "value": slider.wanted = value.number ?? 0
+			case "min": slider.minimumValue = Float(value.number ?? 0)
+			case "max": slider.maximumValue = Float(value.number ?? 100)
+			case "step": slider.step = value.number ?? 0
+			case "disabled": slider.isEnabled = !value.isOn
+			default: break
+			}
+			slider.value = Float(slider.wanted) // re-clamped to the (possibly new) range
 		case let toggle as UISwitch:
 			switch name {
 			case "checked": toggle.setOn(value.isOn, animated: toggle.window != nil)
@@ -298,6 +326,7 @@ final class UIKitTree: NativeTree {
 		let f = view.frame
 		var line = String(repeating: "  ", count: depth) + "<\(kind)> [\(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))×\(Int(f.height))]"
 		switch view {
+		case let slider as UISlider: line += " value \(formatSliderValue(Double(slider.value)))"
 		case let toggle as UISwitch: line += toggle.isOn ? " checked" : " unchecked"
 		case let box as ImageBox: line += " \(box.state)"
 		case let button as UIButton: line += " \"\(button.configuration?.title ?? "")\""
@@ -319,6 +348,20 @@ final class UIKitTree: NativeTree {
 
 /// Takes a stack's free space when none of its children has `grow`.
 private final class Spacer: UIView {}
+
+/// `slider`: a UISlider that snaps to `step` and keeps the value JS asked for (re-applied when
+/// min/max change, since UISlider clamps on set).
+final class NodeSlider: UISlider {
+	var step = 0.0
+	var wanted = 0.0
+	var lastSent: Double?
+
+	func snap(_ value: Double) -> Double {
+		guard step > 0 else { return value }
+		let low = Double(minimumValue), high = Double(maximumValue)
+		return min(high, max(low, low + ((value - low) / step).rounded() * step))
+	}
+}
 
 /// `img`: a UIImageView that remembers its `src` and load state; its natural size is the image's,
 /// until `width`/`height` say otherwise.

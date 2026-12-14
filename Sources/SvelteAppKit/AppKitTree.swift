@@ -10,6 +10,7 @@ import SvelteNativeCore
 /// - `text`: label — size, weight, color, grow
 /// - `button`: NSButton — disabled, grow; fires `click`
 /// - `input`: NSTextField — value, placeholder, grow, width; fires `input` and `submit`
+/// - `slider`: NSSlider — value, min, max, step, disabled; fires `input` (dragging) and `change` (released)
 /// - `toggle`: NSSwitch — checked, disabled; fires `change` (`checked`)
 /// - `img`: ImageBox (layer-backed) — src, alt, fit, radius, width, height; fires `load` and `error`
 /// - `label`: bare text inside a box
@@ -77,6 +78,18 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 			view = button
 		case "img":
 			view = ImageBox()
+		case "slider":
+			let slider = NodeSlider()
+			slider.nodeId = id
+			slider.minValue = 0
+			slider.maxValue = 100
+			slider.isContinuous = true
+			slider.target = self
+			slider.action = #selector(sliderMoved(_:))
+			slider.onRelease = { [unowned self, unowned slider] in
+				onEvent?(id, "change", ["value": slider.doubleValue])
+			}
+			view = slider
 		case "toggle":
 			let toggle = NodeSwitch()
 			toggle.nodeId = id
@@ -208,6 +221,16 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		}
 
 		switch view {
+		case let slider as NodeSlider:
+			switch name {
+			case "value": slider.wanted = number ?? 0
+			case "min": slider.minValue = number ?? 0
+			case "max": slider.maxValue = number ?? 100
+			case "step": slider.step = number ?? 0
+			case "disabled": slider.isEnabled = !value.isOn
+			default: break
+			}
+			slider.doubleValue = slider.wanted // re-clamped to the (possibly new) range
 		case let toggle as NSSwitch:
 			switch name {
 			case "checked": toggle.state = value.isOn ? .on : .off
@@ -293,6 +316,16 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		onEvent?(sender.nodeId, "click", [:])
 	}
 
+	/// Continuous while dragging: snaps to `step`, then fires `input` when the value changed.
+	@objc private func sliderMoved(_ sender: NodeSlider) {
+		let value = sender.snap(sender.doubleValue)
+		sender.doubleValue = value
+		sender.wanted = value
+		guard value != sender.lastSent else { return }
+		sender.lastSent = value
+		onEvent?(sender.nodeId, "input", ["value": value])
+	}
+
 	@objc private func toggleChanged(_ sender: NodeSwitch) {
 		onEvent?(sender.nodeId, "change", ["checked": sender.state == .on])
 	}
@@ -356,6 +389,7 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		let f = view.frame
 		var line = String(repeating: "  ", count: depth) + "<\(kind)> [\(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))×\(Int(f.height))]"
 		switch view {
+		case let slider as NSSlider: line += " value \(formatSliderValue(slider.doubleValue))"
 		case let toggle as NSSwitch: line += toggle.state == .on ? " checked" : " unchecked"
 		case let box as ImageBox: line += " \(box.state)"
 		case let button as NSButton: line += " \"\(button.title)\""
@@ -413,6 +447,31 @@ final class ImageBox: NSView {
 
 	override var intrinsicContentSize: NSSize {
 		image?.size ?? NSSize(width: NSView.noIntrinsicMetric, height: NSView.noIntrinsicMetric)
+	}
+}
+
+final class NodeSlider: NSSlider {
+	var nodeId = 0
+	var step = 0.0
+	/// The value JS asked for, re-applied when min/max change (NSSlider clamps on set).
+	var wanted = 0.0
+	var lastSent: Double?
+	/// The end of an interaction: a drag (mouse up) or a keyboard change.
+	var onRelease: (() -> Void)?
+
+	func snap(_ value: Double) -> Double {
+		guard step > 0 else { return value }
+		return min(maxValue, max(minValue, minValue + ((value - minValue) / step).rounded() * step))
+	}
+
+	override func mouseDown(with event: NSEvent) {
+		super.mouseDown(with: event) // tracks the drag; returns when the mouse is released
+		onRelease?()
+	}
+
+	override func keyDown(with event: NSEvent) {
+		super.keyDown(with: event)
+		onRelease?()
 	}
 }
 

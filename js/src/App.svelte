@@ -8,6 +8,8 @@
 	let todos = $state<{ id: number; text: string }[]>([]);
 	let logoInfo = $state('logo loading');
 	let showCounter = $state(true);
+	let textSize = $state(15);
+	let savedSize = $state(15); // set on release (onchange), unlike textSize (oninput)
 
 	$effect(() => {
 		const timer = setInterval(() => seconds++, 1000);
@@ -77,11 +79,24 @@
 		<button onclick={addMany}>Add 20</button>
 	</box>
 
+	<box direction="row" gap={8} align="center">
+		<text>Text size {textSize}{textSize === savedSize ? '' : ' …'}</text>
+		<slider
+			min={11}
+			max={28}
+			step={1}
+			value={textSize}
+			oninput={(e) => (textSize = e.currentTarget.value)}
+			onchange={(e) => (savedSize = e.currentTarget.value)}
+			grow
+		/>
+	</box>
+
 	<!-- The list scrolls; the footer below stays on screen. -->
 	<scroll gap={6} grow>
 		{#each todos as todo (todo.id)}
 			<box direction="row" gap={8} align="center" padding={6} background="#8e8e9333" radius={6}>
-				<text grow>{todo.text}</text>
+				<text grow size={textSize}>{todo.text}</text>
 				<button onclick={() => remove(todo.id)}>Remove</button>
 			</box>
 		{:else}

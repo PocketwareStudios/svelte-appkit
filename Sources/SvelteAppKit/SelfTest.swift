@@ -78,6 +78,16 @@ final class AppKitTestDriver: SelfTestDriver {
 		return toggle.sendAction(toggle.action, to: toggle.target)
 	}
 
+	func slide(to value: Double?, release: Bool) -> Bool {
+		guard let slider = controls(NodeSlider.self).first else { return false }
+		if let value {
+			slider.doubleValue = value
+			_ = slider.sendAction(slider.action, to: slider.target) // what each drag step does
+		}
+		if release { slider.onRelease?() } // what mouseDown does once the drag ends
+		return true
+	}
+
 	func snapshot(to url: URL) {
 		guard let view = window.contentView,
 			  let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }

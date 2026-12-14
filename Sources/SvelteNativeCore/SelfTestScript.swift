@@ -23,6 +23,14 @@ public protocol SelfTestDriver: AnyObject {
 	func scrollToEnd() -> Bool
 	/// Flips the first toggle the way a tap does (new state, then the control's action).
 	func flipToggle() -> Bool
+	/// Moves the first slider to `value` the way a drag does (continuous action); with `release`,
+	/// ends the drag instead (the release action, at the current value).
+	func slide(to value: Double?, release: Bool) -> Bool
+}
+
+/// `value` for describe(): whole numbers without decimals.
+public func formatSliderValue(_ value: Double) -> String {
+	value == value.rounded() ? String(Int(value)) : String(format: "%.2f", value)
 }
 
 /// Clicks through js/src/App.svelte, checking the native view tree after each step, writes
@@ -53,7 +61,9 @@ public final class SelfTestScript {
 			("6-twenty-more", { [self] in click("Add 20") }),
 			("7-scrolled-to-end", { [self] in ok(driver.scrollToEnd(), "no scroll view") }),
 			("8-counter-hidden", { [self] in ok(driver.flipToggle(), "no toggle") }),
-			("9-counter-shown", { [self] in ok(driver.flipToggle(), "no toggle") })
+			("9-counter-shown", { [self] in ok(driver.flipToggle(), "no toggle") }),
+			("10-slider-dragged", { [self] in ok(driver.slide(to: 21.6, release: false), "no slider") }),
+			("11-slider-released", { [self] in ok(driver.slide(to: nil, release: true), "no slider") })
 		]
 		var delay = 0.6
 		for (name, action) in steps {
@@ -84,6 +94,7 @@ public final class SelfTestScript {
 			// The logo: decoded natively, then Svelte's onload handler wrote its size in the footer.
 			expect("<img> "); expect("loaded 64×64"); expect("· logo 64×64\"")
 			expect("<toggle> "); expect("] checked")
+			expect("<slider> "); expect("] value 15"); expect("\"Text size 15\"")
 		case "2-plus-twice":
 			expect("\"Count: 2\""); expect("\"Positive\"")
 		case "3-two-todos":
@@ -116,6 +127,11 @@ public final class SelfTestScript {
 		case "9-counter-shown":
 			// Recreated from Svelte state: the count survived while hidden.
 			expect("] checked"); expect("\"Count: -1\""); expect("\"Negative\"")
+		case "10-slider-dragged":
+			// Snapped to step 1 natively; oninput ran, onchange not yet (hence the "…").
+			expect("] value 22"); expect("\"Text size 22 …\"")
+		case "11-slider-released":
+			expect("] value 22"); expect("\"Text size 22\"")
 		default: break
 		}
 		driver.snapshot(to: dir.appendingPathComponent("\(step).png"))
