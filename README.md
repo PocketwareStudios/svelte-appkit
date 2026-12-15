@@ -1,4 +1,8 @@
-# svelte-appkit
+<p align="center">
+  <img src="docs/logo.svg" alt="" width="128" height="128">
+</p>
+
+<h1 align="center">svelte-appkit</h1>
 
 Svelte 5 components rendered as **native views** on macOS (AppKit), iOS (UIKit) and Android (Android
 views), with no web view. It uses Svelte's experimental

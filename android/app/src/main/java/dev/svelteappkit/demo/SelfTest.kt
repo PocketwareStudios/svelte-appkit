@@ -96,7 +96,8 @@ class SelfTest(
 
     private fun scrollToEnd(): Boolean {
         val scroll = scrollView() ?: return false
-        scroll.scrollTo(0, scroll.column.height - scroll.height)
+        // After any pending layout pass (it runs before posted tasks), so the end is the final one.
+        scroll.post { scroll.scrollTo(0, scroll.column.height - scroll.height) }
         return true
     }
 
