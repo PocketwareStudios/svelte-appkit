@@ -116,10 +116,15 @@ final class ServerHost {
 				self.emit(server, conn, "connection", Self.describe(connection.endpoint))
 				self.receive(conn, connection)
 			case .failed(let error):
-				self.emit(server, conn, "error", "\(error)")
-				self.finish(conn, code: 1006, reason: "", cancel: true)
+				// As in SocketClient: a close frame that came with the end may still be on its way to
+				// receive; let it be handled first (finish runs once).
+				DispatchQueue.main.async {
+					guard self.connections[conn] != nil else { return }
+					self.emit(server, conn, "error", "\(error)")
+					self.finish(conn, code: 1006, reason: "", cancel: true)
+				}
 			case .cancelled:
-				self.finish(conn, code: 1006, reason: "", cancel: false)
+				DispatchQueue.main.async { self.finish(conn, code: 1006, reason: "", cancel: false) }
 			default:
 				break
 			}
@@ -129,14 +134,16 @@ final class ServerHost {
 
 	private func receive(_ conn: Int, _ connection: NWConnection) {
 		connection.receiveMessage { [weak self] content, context, _, error in
-			guard let self, self.connections[conn]?.connection === connection else { return }
+			guard let self else { return }
+			// Closed by us (close()): this is the client's answering close frame, or the end. Drop it.
+			guard self.connections[conn]?.connection === connection else { return connection.cancel() }
 			let metadata = context?.protocolMetadata(definition: NWProtocolWebSocket.definition) as? NWProtocolWebSocket.Metadata
 			let text = content.map { String(decoding: $0, as: UTF8.self) } ?? ""
 			// The close frame first: it can arrive together with the error of the connection ending.
 			if metadata?.opcode == .close {
 				// Answer the client's close frame with the same code, then report it.
 				let code = metadata.map { Self.number($0.closeCode) } ?? 1005
-				if error == nil { self.sendClose(connection, code: code, reason: "") }
+				if error == nil { self.sendClose(connection, code: code, reason: "", thenCancel: true) }
 				return self.finish(conn, code: code, reason: text, cancel: error != nil)
 			}
 			if let error {
@@ -171,18 +178,21 @@ final class ServerHost {
 
 	private func close(conn: Int, code: Int, reason: String) {
 		guard let connection = connections[conn]?.connection else { return }
-		sendClose(connection, code: code, reason: reason)
+		// The closing handshake: our close frame, then the client's answer (see receive) ends the
+		// connection. Cancelling right after sending could lose the frame when it follows a message.
+		sendClose(connection, code: code, reason: reason, thenCancel: false)
 		finish(conn, code: code, reason: reason, cancel: false)
+		DispatchQueue.main.asyncAfter(deadline: .now() + 1) { connection.cancel() } // no answer
 	}
 
-	/// Sends a close frame, then drops the connection once it is out.
-	private func sendClose(_ connection: NWConnection, code: Int, reason: String) {
+	/// Sends a close frame; `thenCancel` drops the connection once it is out (when answering one).
+	private func sendClose(_ connection: NWConnection, code: Int, reason: String, thenCancel: Bool) {
 		let metadata = NWProtocolWebSocket.Metadata(opcode: .close)
 		metadata.closeCode = Self.closeCode(code)
 		let context = NWConnection.ContentContext(identifier: "close", metadata: [metadata])
 		connection.send(
 			content: Data(reason.utf8), contentContext: context, isComplete: true,
-			completion: .contentProcessed { _ in connection.cancel() })
+			completion: .contentProcessed { _ in if thenCancel { connection.cancel() } })
 	}
 
 	/// Reports `close` once, and forgets the connection.
@@ -194,7 +204,7 @@ final class ServerHost {
 
 	// MARK: - Helpers
 
-	private static func closeCode(_ code: Int) -> NWProtocolWebSocket.CloseCode {
+	static func closeCode(_ code: Int) -> NWProtocolWebSocket.CloseCode {
 		switch code {
 		case 3000...3999: return .applicationCode(UInt16(code))
 		case 4000...4999: return .privateCode(UInt16(code))
@@ -202,7 +212,7 @@ final class ServerHost {
 		}
 	}
 
-	private static func number(_ code: NWProtocolWebSocket.CloseCode) -> Int {
+	static func number(_ code: NWProtocolWebSocket.CloseCode) -> Int {
 		switch code {
 		case .protocolCode(let defined): return Int(defined.rawValue)
 		case .applicationCode(let value), .privateCode(let value): return Int(value)

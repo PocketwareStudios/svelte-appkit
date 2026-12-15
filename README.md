@@ -203,8 +203,11 @@ App.svelte ──► renderer.ts ──batch of ops──► NativeTree.swift �
 - **`packages/svelte-appkit/src/web.ts`** gives the app `fetch` (with `Headers` and `Response`), `WebSocket` and `localStorage`.
   Neither JavaScriptCore nor QuickJS has them, so each host provides a few string-only primitives
   (`__native.http`, `wsOpen`/`wsSend`/`wsClose`, `storage`) and calls back `__httpDone` and `__wsEvent`.
-  The browser-like part is written once in JS. The hosts use `URLSession` and `UserDefaults`
-  (`SvelteNativeCore/WebHost.swift`), and OkHttp and `SharedPreferences` (`WebHost.kt`).
+  The browser-like part is written once in JS. On Apple the hosts use `URLSession` for HTTP,
+  `UserDefaults`, and a small RFC 6455 client over Network.framework for WebSockets
+  (`SvelteNativeCore/WebHost.swift`, `SocketClient.swift`): URLSession's WebSocket drops the close
+  frame on macOS 26, and Network.framework's own sends an `Upgrade` header Elysia refuses. On Android:
+  OkHttp and `SharedPreferences` (`WebHost.kt`).
 - **`NativeTree`** (`Sources/SvelteNativeCore/NativeOps.swift`) is what each platform implements: `create`,
   `setAttribute`, `setText`, `setChildren`, `release`. `AppKitTree` and `UIKitTree` map node ids to views.
 - **`js/src/selftest.ts`** is the self-test, shared by every platform: it clicks through the demo,

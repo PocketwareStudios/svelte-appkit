@@ -219,6 +219,10 @@ async function networkStep(server: string | undefined) {
 	check(closed[0] === 'open' && closed.at(-1)?.startsWith('close 1000'), `WebSocket client close (${closed.join(' | ')})`);
 	const sentClose = ((await (await fetch(`${server}/last-close`)).json()) as { code: number | string }).code;
 	check(sentClose === 1000, `WebSocket client sends its close frame (server got ${sentClose})`);
+
+	const refused = new WebSocket('ws://127.0.0.1:1');
+	const failed = await socketEvents(refused, () => {}, () => {});
+	check(failed.join(' | ') === 'error | close 1006', `WebSocket to a closed port fails (${failed.join(' | ')})`);
 	return lines;
 }
 
@@ -316,6 +320,26 @@ async function serverStep() {
 		const end = (await events).at(-1) ?? '';
 		check(end === 'close 1001 server stopped', `stopping closes its clients (${end})`);
 	} else check(false, 'fourth client never connected');
+
+	// A message then an immediate close (a relay refusing a client): the close frame must not be lost.
+	{
+		const quick = new WebSocketServer({ port: 0 });
+		await next(quick, 'listening');
+		quick.on('connection', (sk: ServerSocket) =>
+			sk.once('message', () => {
+				sk.send('refused');
+				sk.close(4004, 'not a member');
+			})
+		);
+		const results: string[] = [];
+		for (let i = 0; i < 10; i++) {
+			const q = new WebSocket(`ws://127.0.0.1:${quick.address()!.port}`);
+			results.push((await socketEvents(q, () => q.send('auth'), () => {})).join(' | '));
+		}
+		const good = results.filter((r) => r === 'open | refused | close 4004 not a member').length;
+		check(good === 10, `a message then an immediate close, 10 times (${good}/10: ${[...new Set(results)].join(' ; ')})`);
+		quick.close();
+	}
 
 	const again = new WebSocketServer({ port: address.port });
 	const relistened = await next(again, 'listening');
