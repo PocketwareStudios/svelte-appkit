@@ -10,7 +10,8 @@ import SvelteNativeCore
 /// - `scroll`: NSScrollView around a column stack — gap, padding, align (needs grow or height)
 /// - `text`: label — size, weight, color, grow
 /// - `button`: NSButton — disabled, grow; fires `click`
-/// - `input`: NSTextField — value, placeholder, grow, width; fires `input` and `submit`
+/// - `input`: NSTextField — value, placeholder, type (`password`: a secure cell), grow, width; fires
+///   `input` and `submit`
 /// - `slider`: NSSlider — value, min, max, step, disabled; fires `input` (dragging) and `change` (released)
 /// - `toggle`: NSSwitch — checked, disabled; fires `change` (`checked`)
 /// - `img`: ImageBox (layer-backed) — src, alt, fit, radius, width, height; fires `load` and `error`
@@ -260,6 +261,7 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 				let text = string ?? ""
 				if field.stringValue != text { field.stringValue = text } // don't move the caret needlessly
 			case "placeholder": field.placeholderString = string
+			case "type": Self.setSecure(field, string == "password")
 			default: break
 			}
 		case let label as NSTextField:
@@ -335,6 +337,29 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		onEvent?(sender.nodeId, "change", ["checked": sender.state == .on])
 	}
 
+	/// `type="password"`: swaps the field's cell for a secure one (bullets, no copying out), and
+	/// back. Swapping the cell rather than the view keeps the view's place and constraints.
+	static func setSecure(_ field: NSTextField, _ secure: Bool) {
+		guard let old = field.cell as? NSTextFieldCell, (old is NSSecureTextFieldCell) != secure else { return }
+		let cell = secure ? NSSecureTextFieldCell(textCell: old.stringValue) : NSTextFieldCell(textCell: old.stringValue)
+		cell.isEditable = old.isEditable
+		cell.isSelectable = old.isSelectable
+		cell.isBezeled = old.isBezeled
+		cell.bezelStyle = old.bezelStyle
+		cell.drawsBackground = old.drawsBackground
+		cell.backgroundColor = old.backgroundColor
+		cell.isScrollable = true
+		cell.wraps = false
+		cell.usesSingleLineMode = true
+		cell.font = old.font
+		cell.placeholderString = old.placeholderString
+		cell.target = old.target
+		cell.action = old.action
+		cell.sendsActionOnEndEditing = old.sendsActionOnEndEditing
+		field.cell = cell
+		field.needsDisplay = true
+	}
+
 	@objc private func inputSubmitted(_ sender: NodeTextField) {
 		onEvent?(sender.nodeId, "submit", ["value": sender.stringValue])
 	}
@@ -398,6 +423,8 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		case let toggle as NSSwitch: line += toggle.state == .on ? " checked" : " unchecked"
 		case let box as ImageBox: line += " \(box.state)"
 		case let button as NSButton: line += " \"\(button.title)\""
+		case let field as NSTextField where field.cell is NSSecureTextFieldCell:
+			line += " \"\(String(repeating: "•", count: field.stringValue.count))\" password"
 		case let field as NSTextField: line += " \"\(field.stringValue)\""
 		default: break
 		}

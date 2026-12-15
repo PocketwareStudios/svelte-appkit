@@ -73,7 +73,9 @@ declare module 'svelte/elements' {
 		radius?: number;
 		grow?: boolean;
 	}
-	// <input>: `value`, `placeholder`, `oninput` (each keystroke) and `onsubmit` (Return)
+	// <input>: `value`, `placeholder`, `oninput` (each keystroke) and `onsubmit` (Return).
+	// `type`: `password` hides the text (NSSecureTextField cell, isSecureTextEntry, a password
+	// input type), `email` gets the email keyboard on iOS and Android; other types are plain text.
 	interface HTMLInputAttributes extends NativeLayout {
 		onsubmit?: import('svelte/elements').EventHandler<SubmitEvent, HTMLInputElement> | null;
 	}

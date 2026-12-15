@@ -10,6 +10,7 @@
 	let showCounter = $state(true);
 	let textSize = $state(15);
 	let savedSize = $state(15); // set on release (onchange), unlike textSize (oninput)
+	let lockCode = $state('2468');
 
 	$effect(() => {
 		const timer = setInterval(() => seconds++, 1000);
@@ -77,6 +78,12 @@
 		/>
 		<button onclick={add}>Add</button>
 		<button onclick={addMany}>Add 20</button>
+	</box>
+
+	<box direction="row" gap={8} align="center">
+		<text>Lock code</text>
+		<input type="password" placeholder="Code" value={lockCode} oninput={(e) => (lockCode = e.currentTarget.value)} grow />
+		<text color="secondary">{lockCode.length} digits</text>
 	</box>
 
 	<box direction="row" gap={8} align="center">

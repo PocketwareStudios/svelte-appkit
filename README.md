@@ -194,7 +194,7 @@ App.svelte ──► renderer.ts ──batch of ops──► NativeTree.swift �
 | `scroll` | `NSScrollView` / `UIScrollView` around a column | `gap`, `padding`, `align`, `background`, `radius`. Has no size of its own: give it `grow` or `height` |
 | `text`   | `NSTextField` label / `UILabel`  | `size`, `weight`, `color` (`#hex`, `secondary`, `accent`, `label`); its text is all the text inside it      |
 | `button` | `NSButton` / `UIButton`          | `disabled`; `onclick`                                                                                        |
-| `input`  | `NSTextField` / `UITextField`    | `value`, `placeholder`; `oninput` (`e.currentTarget.value`), `onsubmit` (Return)                             |
+| `input`  | `NSTextField` / `UITextField`    | `value`, `placeholder`, `type` (`password` hides the text; `email` gets the email keyboard on iOS/Android); `oninput` (`e.currentTarget.value`), `onsubmit` (Return) |
 | `slider` | `NSSlider` / `UISlider`          | `value`, `min` (0), `max` (100), `step` (values snap to it), `disabled`; `oninput` while dragging, `onchange` on release (`e.currentTarget.value`) |
 | `toggle` | `NSSwitch` / `UISwitch`          | `checked`, `disabled`; `onchange` (`e.currentTarget.checked`). Put a `text` next to it as its label |
 | `img`    | layer-backed `NSView` / `UIImageView` | `src` (`data:`, `http(s)://`, `file://`), `alt`, `fit` (`contain`\|`cover`\|`fill`), `radius`; `onload` (`naturalWidth`/`naturalHeight` on `currentTarget`), `onerror` |

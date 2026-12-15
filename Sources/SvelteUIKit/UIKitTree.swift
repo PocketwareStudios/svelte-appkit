@@ -8,7 +8,8 @@ import UIKit
 /// - `scroll`: UIScrollView around a column stack — gap, padding, align (needs grow or height)
 /// - `text` / `label`: UILabel (wrapping) — size, weight, color
 /// - `button`: UIButton (gray configuration) — disabled; fires `click`
-/// - `input`: UITextField — value, placeholder; fires `input` and `submit` (Return)
+/// - `input`: UITextField — value, placeholder, type (`password`, `email`); fires `input` and
+///   `submit` (Return)
 /// - `slider`: UISlider — value, min, max, step, disabled; fires `input` (dragging) and `change` (released)
 /// - `toggle`: UISwitch — checked, disabled; fires `change` (`checked`)
 /// - `img`: UIImageView — src, alt, fit, radius, width, height; fires `load` and `error`
@@ -232,6 +233,15 @@ final class UIKitTree: NativeTree {
 				let text = value.string ?? ""
 				if field.text != text { field.text = text } // don't move the caret needlessly
 			case "placeholder": field.placeholder = value.string
+			case "type":
+				let type = value.string ?? "text"
+				field.isSecureTextEntry = type == "password"
+				field.keyboardType = type == "email" ? .emailAddress : .default
+				field.textContentType = type == "password" ? .password : type == "email" ? .emailAddress : nil
+				let plain = type == "password" || type == "email"
+				field.autocapitalizationType = plain ? .none : .sentences
+				field.autocorrectionType = plain ? .no : .default
+				field.spellCheckingType = plain ? .no : .default
 			default: break
 			}
 		case let label as UILabel:
@@ -331,6 +341,8 @@ final class UIKitTree: NativeTree {
 		case let toggle as UISwitch: line += toggle.isOn ? " checked" : " unchecked"
 		case let box as ImageBox: line += " \(box.state)"
 		case let button as UIButton: line += " \"\(button.configuration?.title ?? "")\""
+		case let field as UITextField where field.isSecureTextEntry:
+			line += " \"\(String(repeating: "•", count: field.text?.count ?? 0))\" password"
 		case let field as UITextField: line += " \"\(field.text ?? "")\""
 		case let label as UILabel: line += " \"\(label.text ?? "")\""
 		default: break

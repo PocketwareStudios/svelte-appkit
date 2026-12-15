@@ -44,6 +44,7 @@ class SelfTest(
         val text = arg?.toString() ?: ""
         return when (command) {
             "click" -> clickButton(text)
+            "focus" -> { placeholder = text; field() != null }
             "type" -> type(text)
             "submit" -> submit()
             "inputValue" -> field()?.text?.toString()
@@ -75,7 +76,9 @@ class SelfTest(
     private fun allViews(view: View): List<View> =
         listOf(view) + ((view as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { allViews(g.getChildAt(it)) } } ?: emptyList())
 
-    private fun field(): EditText? = controls<EditText>().firstOrNull()
+    private var placeholder = ""
+    private fun field(): EditText? =
+        controls<EditText>().firstOrNull { placeholder.isEmpty() || it.hint?.toString() == placeholder }
 
     private fun clickButton(title: String): Boolean {
         val button = controls<Button>().firstOrNull { it !is CompoundButton && it.text.toString() == title } ?: return false

@@ -285,6 +285,7 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
                     if (view.text.toString() != text) view.setFromJS(text) // don't move the caret needlessly
                 }
                 "placeholder" -> view.hint = value.string
+                "type" -> view.setKind(value.string ?: "text")
             }
             is Button -> if (name == "disabled") view.isEnabled = !value.isOn
             is TextView -> {
@@ -379,6 +380,9 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
             is NodeSlider -> out.append(" value ${formatSliderValue(view.value)}")
             is NodeSwitch -> out.append(if (view.isChecked) " checked" else " unchecked")
             is ImageBox -> out.append(" ${view.state}")
+            is NodeField -> out.append(
+                if (view.isPassword) " \"${"•".repeat(view.text.length)}\" password" else " \"${view.text}\""
+            )
             is TextView -> out.append(" \"${view.text}\"")
             is ScrollBox -> out.append(" content ${toDp(view.column.height)} at ${toDp(view.scrollY)}")
         }
@@ -535,6 +539,19 @@ class NodeSwitch(context: Context) : Switch(context) {
 class NodeField(context: Context) : EditText(context) {
     var fromJS = false
         private set
+
+    val isPassword get() = inputType and InputType.TYPE_MASK_VARIATION == InputType.TYPE_TEXT_VARIATION_PASSWORD
+
+    /** `type`: `password` (masked), `email` (email keyboard), anything else is plain text. */
+    fun setKind(type: String) {
+        inputType = InputType.TYPE_CLASS_TEXT or when (type) {
+            "password" -> InputType.TYPE_TEXT_VARIATION_PASSWORD
+            "email" -> InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+            else -> 0
+        }
+        typeface = Typeface.DEFAULT // a password input type switches to monospace
+        setSelection(text.length)
+    }
 
     fun setFromJS(value: String) {
         fromJS = true

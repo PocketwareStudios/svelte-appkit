@@ -6,6 +6,7 @@
 // its own driver (AppKitTestDriver, UIKitTestDriver, SelfTest.kt):
 //
 //   click(title) type(text) submit() flipToggle() scrollToEnd() slide(value) release()  → boolean
+//   focus(placeholder) → boolean: type/submit/inputValue act on that input ('' = the first one)
 //   inputValue() → string | null      tree() → the native view tree as text (`<kind> [x,y w×h] ...`)
 //   visible(text) → is a label containing text entirely on screen, not clipped by a scroll view?
 //   scrollMetrics() → '{"visible":…,"content":…}' | ''   (the first scroll, in points/dp)
@@ -15,7 +16,7 @@
 // against tools/test-server.mjs, whose address the host passes: `__runSelfTest({ server })`.
 
 type Command =
-	| 'click' | 'type' | 'submit' | 'inputValue' | 'tree' | 'snapshot' | 'visible' | 'scrollMetrics'
+	| 'click' | 'focus' | 'type' | 'submit' | 'inputValue' | 'tree' | 'snapshot' | 'visible' | 'scrollMetrics'
 	| 'scrollToEnd' | 'flipToggle' | 'slide' | 'release' | 'finish';
 
 declare global {
@@ -60,6 +61,8 @@ const steps: [name: string, action: () => Promise<void> | void, check: (step: Ch
 		c.expect('<img> '); c.expect('loaded 64×64'); c.expect('· logo 64×64"');
 		c.expect('<toggle> '); c.expect('] checked');
 		c.expect('<slider> '); c.expect('] value 15'); c.expect('"Text size 15"');
+		// type="password": a secure native field (bullets), still bound to Svelte state.
+		c.expect('"••••" password'); c.expect('"4 digits"'); c.absent('"2468"');
 	}],
 	['2-plus-twice', async () => { await click('+'); await click('+'); }, (c) => {
 		c.expect('"Count: 2"'); c.expect('"Positive"');
@@ -112,6 +115,14 @@ const steps: [name: string, action: () => Promise<void> | void, check: (step: Ch
 	}],
 	['11-slider-released', () => act('release', undefined, 'no slider'), (c) => {
 		c.expect('] value 22'); c.expect('"Text size 22"');
+	}],
+	// Typing in the secure field reaches Svelte like any input; the native field still hides it.
+	['12-lock-code-typed', async () => {
+		await act('focus', 'Code', 'no input with placeholder "Code"');
+		await act('type', '13579', 'type');
+		await act('focus', '', 'no input');
+	}, (c) => {
+		c.expect('"•••••" password'); c.expect('"5 digits"'); c.absent('13579');
 	}]
 ];
 

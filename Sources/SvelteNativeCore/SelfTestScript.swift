@@ -5,6 +5,9 @@ import JavaScriptCore
 public protocol SelfTestDriver: AnyObject {
 	/// Taps/clicks the button with this title through the control's own action path.
 	func click(_ title: String) -> Bool
+	/// Makes `type`, `submit` and `inputValue` act on the input with this placeholder ("" = the
+	/// first input, the default). False if there's none.
+	func focus(_ placeholder: String) -> Bool
 	/// Puts text in the input and fires its "text changed" path.
 	func type(_ text: String) -> Bool
 	/// Fires the input's Return/submit path.
@@ -68,6 +71,7 @@ public final class SelfTestScript {
 		let text = arg.toString() ?? ""
 		switch command {
 		case "click": return driver.click(text)
+		case "focus": return driver.focus(text)
 		case "type": return driver.type(text)
 		case "submit": return driver.submit()
 		case "inputValue": return driver.inputValue()

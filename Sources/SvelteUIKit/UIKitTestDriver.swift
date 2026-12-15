@@ -17,7 +17,15 @@ final class UIKitTestDriver: SelfTestDriver {
 		return view.subviews.flatMap { ($0 as? T).map { [$0] } ?? [] + controls(type, in: $0) }
 	}
 
-	private var field: UITextField? { controls(UITextField.self).first }
+	private var placeholder = ""
+	private var field: UITextField? {
+		controls(UITextField.self).first { placeholder.isEmpty || $0.placeholder == placeholder }
+	}
+
+	func focus(_ placeholder: String) -> Bool {
+		self.placeholder = placeholder
+		return field != nil
+	}
 
 	func click(_ title: String) -> Bool {
 		guard let button = controls(UIButton.self).first(where: { $0.configuration?.title == title }) else {
