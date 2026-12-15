@@ -28,6 +28,9 @@ targets:
         # Plain http:// and ws:// to local addresses (the self-test server, a dev backend).
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+        # svelte-appkit/server and /discovery: the self-test advertises and browses this Bonjour type.
+        NSLocalNetworkUsageDescription: The demo finds and connects to servers on your local network.
+        NSBonjourServices: [_sappkit-test._tcp]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false

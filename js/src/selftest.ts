@@ -14,9 +14,11 @@
 //
 // After the UI steps, a network step checks fetch, WebSocket and localStorage (js/src/web.ts)
 // against tools/test-server.mjs, whose address the host passes: `__runSelfTest({ server })`.
-// A server step then runs svelte-appkit/server's WebSocketServer and connects to it from the app.
+// A server step then runs svelte-appkit/server's WebSocketServer and connects to it from the app,
+// and a discovery step finds that server over Bonjour (svelte-appkit/discovery).
 
 import { WebSocketServer, type ServerSocket } from 'svelte-appkit/server';
+import { ServiceBrowser, type FoundService } from 'svelte-appkit/discovery';
 
 type Command =
 	| 'click' | 'focus' | 'type' | 'submit' | 'inputValue' | 'tree' | 'snapshot' | 'visible' | 'scrollMetrics'
@@ -311,6 +313,50 @@ async function serverStep() {
 	return lines;
 }
 
+/** Resolves when `browser` reports `event` for a service named `name`, or with 'timeout'. */
+function seen<T>(browser: ServiceBrowser, event: 'found' | 'lost', name: string, ms = 10000) {
+	return new Promise<T | 'timeout'>((resolve) => {
+		const listener = (arg: FoundService | string) => {
+			if ((typeof arg === 'string' ? arg : arg.name) !== name) return;
+			clearTimeout(timer);
+			browser.off(event, listener);
+			resolve(arg as T);
+		};
+		const timer = setTimeout(() => (browser.off(event, listener), resolve('timeout')), ms);
+		browser.on(event, listener);
+	});
+}
+
+async function discoveryStep() {
+	const lines: string[] = [];
+	const check = (success: unknown, message: string) => {
+		ok(success, `discovery: ${message}`);
+		lines.push(`${success ? 'ok  ' : 'FAIL'} ${message}`);
+	};
+	const type = '_sappkit-test._tcp';
+	const name = `selftest-${Math.random().toString(36).slice(2, 8)}`;
+	const browser = new ServiceBrowser(type);
+	const errors: string[] = [];
+	browser.on('error', (e: Error) => errors.push(e.message));
+	const found = seen<FoundService>(browser, 'found', name);
+	const wss = new WebSocketServer({ port: 0, bonjour: { type, name } });
+	await next(wss, 'listening');
+	const service = await found;
+	check(service !== 'timeout' && service.port === wss.address()?.port, `finds the advertised server (${service === 'timeout' ? `timeout${errors.length ? `: ${errors.join('; ')}` : ''}` : `${service.host}:${service.port}`})`);
+	if (service !== 'timeout') {
+		const connected = next(wss, 'connection');
+		const ws = new WebSocket(`ws://${service.host}:${service.port}`);
+		const events = socketEvents(ws, () => {}, () => {});
+		check((await connected) !== 'timeout', `connects to the address it found`);
+		const lost = seen<string>(browser, 'lost', name);
+		wss.close();
+		await events;
+		check((await lost) !== 'timeout', 'sees the server go away');
+	} else wss.close();
+	browser.stop();
+	return lines;
+}
+
 globalThis.__runSelfTest = async (options = {}) => {
 	try {
 		await sleep(1000); // the first frame, and the logo's decode
@@ -332,6 +378,11 @@ globalThis.__runSelfTest = async (options = {}) => {
 		log += `── server\n${(await serverStep()).join('\n')}\n`;
 	} catch (error) {
 		failures.push(`server step crashed: ${error}`);
+	}
+	try {
+		log += `── discovery\n${(await discoveryStep()).join('\n')}\n`;
+	} catch (error) {
+		failures.push(`discovery step crashed: ${error}`);
 	}
 	log += failures.length ? `\nFAIL\n${failures.map((f) => `- ${f}`).join('\n')}\n` : '\nPASS\n';
 	test('finish', log);

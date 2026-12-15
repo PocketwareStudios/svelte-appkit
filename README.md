@@ -152,11 +152,26 @@ accepts connections from other devices needs `NSLocalNetworkUsageDescription` (a
 `NSBonjourServices` listing the type) in its Info.plist, and the server only runs while the app is in
 the foreground. A macOS app with App Sandbox needs the incoming-connections entitlement.
 
+Other devices find it with `svelte-appkit/discovery`, which browses Bonjour and resolves each service
+to an IPv4 address and port (NWBrowser on Apple, `NsdManager` on Android):
+
+```ts
+import { ServiceBrowser } from 'svelte-appkit/discovery';
+
+const browser = new ServiceBrowser('_myapp._tcp');
+browser.on('found', ({ name, host, port }) => console.log(name, `ws://${host}:${port}`));
+browser.on('lost', (name) => console.log(name, 'went away'));
+```
+
+On iOS, browsing also needs both Info.plist keys. On Android, connecting to a found server over plain
+`ws://` needs cleartext traffic allowed for any address (the demo's `network_security_config.xml`),
+since Android can't allow just private IP ranges.
+
 ## Layout of the repo
 
 | Path                         | What                                                                                     |
 | ---------------------------- | ---------------------------------------------------------------------------------------- |
-| `packages/svelte-appkit/`    | The npm package: the custom renderer (`src/renderer.ts`), fetch/WebSocket/localStorage (`src/web.ts`), the WebSocket server (`src/server.ts`), element types, `mount`, the Vite plugin (`vite.js`) |
+| `packages/svelte-appkit/`    | The npm package: the custom renderer (`src/renderer.ts`), fetch/WebSocket/localStorage (`src/web.ts`), the WebSocket server (`src/server.ts`) and Bonjour discovery (`src/discovery.ts`), element types, `mount`, the Vite plugin (`vite.js`) |
 | `js/`                        | The demo app (`src/App.svelte`) and the self-test (`src/selftest.ts`)                    |
 | `Sources/SvelteNativeCore/`  | Shared Swift: JavaScriptCore runtime, the op protocol (`NativeTree`), networking, the self-test bridge |
 | `Sources/SvelteAppKit/`      | macOS library: `SvelteHost`, AppKit views (`AppKitTree.swift`), test driver              |
@@ -198,7 +213,8 @@ App.svelte ──► renderer.ts ──batch of ops──► NativeTree.swift �
   presses its real controls: `AppKitTestDriver`, `UIKitTestDriver` (through `SelfTestScript` in the
   Swift core) and `SelfTest.kt`. A network step checks `fetch`, `WebSocket` and `localStorage` against
   `tools/test-server.mjs`, which the run scripts start (Android reaches it through `adb reverse`).
-  A last step starts a `WebSocketServer` and connects to it from the app's own `WebSocket`.
+  A server step starts a `WebSocketServer` and connects to it from the app's own `WebSocket`, and a
+  discovery step finds it over Bonjour and connects to the address it found.
 - **Android** (`android/svelte-appkit/src/main/java/dev/svelteappkit/`): `JSRuntime.kt` runs the same bundle in QuickJS
   ([quickjs-wrapper](https://github.com/HarlonWang/quickjs-wrapper), prebuilt). Op batches and events
   cross the bridge as JSON, and the timers live in JS, with Kotlin scheduling the wake-ups.
@@ -237,8 +253,9 @@ inside it, gives the list all the remaining height. Bare text inside a `box` bec
 - `fetch` and `WebSocket` carry text only (UTF-8): no `Blob`, `ArrayBuffer`, `FormData` or binary
   messages, and no `AbortController`. Enough for a JSON API and a chat socket. No cookies either:
   responses' `Set-Cookie` is ignored on every platform, so send tokens yourself (`Authorization`). Plain `http://` and
-  `ws://` are allowed only to local addresses (iOS: `NSAllowsLocalNetworking`; Android:
-  `res/xml/network_security_config.xml` for 127.0.0.1, localhost and the emulator's 10.0.2.2).
+  `ws://` need the app's permission: on iOS `NSAllowsLocalNetworking` (local addresses), on Android
+  `res/xml/network_security_config.xml` (the demo allows every address, to join servers it finds
+  on the network).
 - Images are cached in memory by `src` (`SvelteNativeCore/ImageLoader.swift`), with no disk cache. Plain
   `http://` URLs are blocked by iOS's App Transport Security unless the app's Info.plist allows them.
 - iOS: multi-line labels sometimes wrap before the full width (UIKit sizes them in two passes).

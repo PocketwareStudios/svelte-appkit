@@ -21,6 +21,7 @@
 		".": "./src/index.ts",
 		"./renderer": "./src/renderer.ts",
 		"./server": "./src/server.ts",
+		"./discovery": "./src/discovery.ts",
 		"./elements": {
 			"types": "./src/elements.d.ts"
 		},

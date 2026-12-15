@@ -1,10 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Plain http:// and ws:// only to local addresses (the self-test server through adb reverse, a dev
-     backend on the host through the emulator's 10.0.2.2). Everything else needs TLS. -->
+<!-- Plain http:// and ws:// are allowed: the demo connects to servers it finds on the local network
+     (svelte-appkit/discovery), at whatever address they have, and Android can't list "private IP
+     ranges" here. An app that only talks to its own backend should require TLS instead, listing only
+     local addresses (127.0.0.1, localhost, the emulator's 10.0.2.2) in a domain-config. -->
 <network-security-config>
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="false">127.0.0.1</domain>
-        <domain includeSubdomains="false">localhost</domain>
-        <domain includeSubdomains="false">10.0.2.2</domain>
-    </domain-config>
+    <base-config cleartextTrafficPermitted="true" />
 </network-security-config>

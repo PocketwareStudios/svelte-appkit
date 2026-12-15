@@ -130,19 +130,18 @@ final class ServerHost {
 	private func receive(_ conn: Int, _ connection: NWConnection) {
 		connection.receiveMessage { [weak self] content, context, _, error in
 			guard let self, self.connections[conn]?.connection === connection else { return }
-			if error != nil { return self.finish(conn, code: 1006, reason: "", cancel: true) }
 			let metadata = context?.protocolMetadata(definition: NWProtocolWebSocket.definition) as? NWProtocolWebSocket.Metadata
 			let text = content.map { String(decoding: $0, as: UTF8.self) } ?? ""
-			switch metadata?.opcode {
-			case .text?, .binary?:
-				self.emit(self.connections[conn]!.server, conn, "message", text)
-			case .close?:
+			// The close frame first: it can arrive together with the error of the connection ending.
+			if metadata?.opcode == .close {
 				// Answer the client's close frame with the same code, then report it.
 				let code = metadata.map { Self.number($0.closeCode) } ?? 1005
-				self.sendClose(connection, code: code, reason: "")
-				return self.finish(conn, code: code, reason: text, cancel: false)
-			default:
-				break
+				if error == nil { self.sendClose(connection, code: code, reason: "") }
+				return self.finish(conn, code: code, reason: text, cancel: error != nil)
+			}
+			if error != nil { return self.finish(conn, code: 1006, reason: "", cancel: true) }
+			if metadata?.opcode == .text || metadata?.opcode == .binary {
+				self.emit(self.connections[conn]!.server, conn, "message", text)
 			}
 			self.receive(conn, connection)
 		}

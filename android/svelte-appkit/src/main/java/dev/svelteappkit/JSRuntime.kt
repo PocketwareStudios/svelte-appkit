@@ -15,7 +15,7 @@ import org.json.JSONObject
  * Runs the Svelte bundle in QuickJS and gives it what a browser would: console, timers,
  * queueMicrotask, performance.now, plus the bridge to the native views (`__native.apply`) and the
  * primitives behind fetch, WebSocket and localStorage ([WebHost]) and the opt-in WebSocket server
- * ([ServerHost]).
+ * ([ServerHost]) and service discovery ([BrowseHost]).
  *
  * The Android counterpart of SvelteNativeCore/JSRuntime.swift. Everything runs on the main thread.
  * Only numbers and strings cross the bridge: op batches and event payloads travel as JSON, and
@@ -26,6 +26,7 @@ class JSRuntime(appContext: Context, private val tree: AndroidTree) {
     private val context: QuickJSContext
     private val web = WebHost(appContext) { call(it, "web.js") }
     private val server = ServerHost(appContext) { call(it, "server.js") }
+    private val browse = BrowseHost(appContext) { call(it, "discovery.js") }
 
     init {
         QuickJSLoader.init()
@@ -71,6 +72,9 @@ class JSRuntime(appContext: Context, private val tree: AndroidTree) {
         global.setProperty("__nativeServerClose", JSCallFunction { a -> server.close(a.int(0), a.int(1), a.str(2)); null })
         global.setProperty("__nativeServerPing", JSCallFunction { a -> server.ping(a.int(0)); null })
         global.setProperty("__nativeServerTerminate", JSCallFunction { a -> server.terminate(a.int(0)); null })
+        // svelte-appkit/discovery (BrowseHost)
+        global.setProperty("__nativeBrowseStart", JSCallFunction { a -> browse.start(a.int(0), a.str(1)); null })
+        global.setProperty("__nativeBrowseStop", JSCallFunction { a -> browse.stop(a.int(0)); null })
         call(PRELUDE, "prelude.js")
     }
 
@@ -144,6 +148,7 @@ class JSRuntime(appContext: Context, private val tree: AndroidTree) {
               storage: __nativeStorage,
               serverStart: __nativeServerStart, serverStop: __nativeServerStop, serverSend: __nativeServerSend,
               serverClose: __nativeServerClose, serverPing: __nativeServerPing, serverTerminate: __nativeServerTerminate,
+              browseStart: __nativeBrowseStart, browseStop: __nativeBrowseStop,
             };
         """.trimIndent()
     }
