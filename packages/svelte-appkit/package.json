@@ -1,0 +1,46 @@
+{
+	"name": "svelte-appkit",
+	"version": "0.1.0",
+	"description": "Svelte 5 components rendered as native views: AppKit, UIKit and Android",
+	"license": "MIT",
+	"type": "module",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/PocketwareStudios/svelte-appkit.git",
+		"directory": "packages/svelte-appkit"
+	},
+	"keywords": [
+		"svelte",
+		"native",
+		"appkit",
+		"uikit",
+		"android",
+		"custom-renderer"
+	],
+	"exports": {
+		".": "./src/index.ts",
+		"./renderer": "./src/renderer.ts",
+		"./elements": {
+			"types": "./src/elements.d.ts"
+		},
+		"./vite": {
+			"types": "./vite.d.ts",
+			"default": "./vite.js"
+		}
+	},
+	"files": [
+		"src",
+		"vite.js",
+		"vite.d.ts"
+	],
+	"peerDependencies": {
+		"@sveltejs/vite-plugin-svelte": ">=6",
+		"svelte": "^5.61.0",
+		"vite": ">=7"
+	},
+	"devDependencies": {
+		"@sveltejs/vite-plugin-svelte": "^7.3.3",
+		"svelte": "5.61.0",
+		"vite": "^8.4.2"
+	}
+}

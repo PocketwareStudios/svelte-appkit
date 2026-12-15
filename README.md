@@ -55,8 +55,8 @@ Other projects put Svelte on native UI too (see [Related projects](#related-proj
   the layout.
 - **The system's own controls.** `NSSwitch`, `UISlider`, `SeekBar` and the other standard views, with
   their look, behaviour and dark mode.
-- **Embeddable.** The Apple core (`SvelteNativeCore`) is a Swift package, and the Android side is a few
-  Kotlin classes. An existing app could host a Svelte screen in one of its own views.
+- **Embeddable.** An npm package, a Swift package and an Android library, each with a `SvelteHost`
+  that puts the app in a view of your own (see [Use it in your app](#use-it-in-your-app)).
 
 ```sh
 ./run.sh                              # macOS: build the Svelte bundle and the Swift app, open the window
@@ -74,15 +74,75 @@ Needs Node 22 and pnpm, plus:
 
 Tested on macOS 27 / Apple Silicon, the iOS 27.2 simulator and an Android 17 (API 37) emulator.
 
+## Use it in your app
+
+Nothing is published to npm, Maven or a Swift registry yet, so you use the repo itself (a git
+submodule or a checkout next to your app). Three pieces:
+
+**1. The Svelte app** depends on the `svelte-appkit` package (`packages/svelte-appkit`), and Vite builds
+it into one script:
+
+```jsonc
+// package.json
+"dependencies": { "svelte-appkit": "link:../svelte-appkit/packages/svelte-appkit" },
+"devDependencies": { "svelte": "5.61.0", "@sveltejs/vite-plugin-svelte": "^7.3.3", "vite": "^8.4.2" }
+```
+
+```ts
+// vite.config.ts: compiles against the native renderer, builds dist/app.js
+import { defineConfig } from 'vite';
+import { svelteAppKit } from 'svelte-appkit/vite';
+export default defineConfig({ plugins: [svelteAppKit()] }); // options: entry, outDir, fileName, svelte
+
+// src/main.ts
+import { mount } from 'svelte-appkit'; // also installs fetch, WebSocket and localStorage
+import App from './App.svelte';
+mount(App);
+```
+
+**2. A native host** loads that script. Each platform has a `SvelteHost` with a `view` to put on screen.
+
+macOS and iOS (Swift package: product `SvelteAppKit` on macOS, `SvelteUIKit` on iOS):
+
+```swift
+.package(path: "../svelte-appkit") // or .package(url: "https://github.com/PocketwareStudios/svelte-appkit", branch: "main")
+
+import SvelteAppKit // or SvelteUIKit
+let host = SvelteHost()
+window.contentView = host.view // iOS: controller.view = host.view
+try host.load(contentsOf: Bundle.main.url(forResource: "app", withExtension: "js")!)
+```
+
+Android (the library in `android/svelte-appkit`, through a Gradle composite build):
+
+```kotlin
+// settings.gradle.kts
+includeBuild("../svelte-appkit/android")
+// app/build.gradle.kts
+implementation("dev.svelteappkit:svelte-appkit")
+
+// in an Activity
+val host = SvelteHost(this)
+setContentView(host.view)
+host.loadAsset("app.js") // copy dist/app.js to src/main/assets/
+```
+
+**3. Copy the bundle** into the native app on each build: a resource on Apple platforms, an asset on Android.
+The demos do it in `run.sh`, `ios/project.yml` and `android/run.sh`.
+
 ## Layout of the repo
 
 | Path                         | What                                                                                     |
 | ---------------------------- | ---------------------------------------------------------------------------------------- |
-| `js/`                        | The Svelte app (`src/App.svelte`), the custom renderer (`src/renderer.ts`), fetch/WebSocket/localStorage (`src/web.ts`) and the self-test (`src/selftest.ts`) |
-| `Sources/SvelteNativeCore/`  | Shared Swift: JavaScriptCore runtime, the op protocol (`NativeTree`), the self-test bridge |
-| `Sources/SvelteAppKit/`      | macOS app: AppKit views (`AppKitTree.swift`), window, test driver                        |
-| `ios/`                       | iOS app: UIKit views (`Sources/UIKitTree.swift`), scene, test driver; `project.yml` for XcodeGen |
-| `android/`                   | Android app (Kotlin): QuickJS runtime (`JSRuntime.kt`), Android views (`AndroidTree.kt`), networking (`WebHost.kt`), self-test |
+| `packages/svelte-appkit/`    | The npm package: the custom renderer (`src/renderer.ts`), fetch/WebSocket/localStorage (`src/web.ts`), element types, `mount`, the Vite plugin (`vite.js`) |
+| `js/`                        | The demo app (`src/App.svelte`) and the self-test (`src/selftest.ts`)                    |
+| `Sources/SvelteNativeCore/`  | Shared Swift: JavaScriptCore runtime, the op protocol (`NativeTree`), networking, the self-test bridge |
+| `Sources/SvelteAppKit/`      | macOS library: `SvelteHost`, AppKit views (`AppKitTree.swift`), test driver              |
+| `Sources/SvelteUIKit/`       | iOS library: `SvelteHost`, UIKit views (`UIKitTree.swift`), test driver                  |
+| `Sources/SvelteAppKitDemo/`  | The macOS demo app                                                                       |
+| `ios/`                       | The iOS demo app; `project.yml` for XcodeGen                                             |
+| `android/svelte-appkit/`     | Android library (Kotlin): `SvelteHost`, QuickJS runtime (`JSRuntime.kt`), Android views (`AndroidTree.kt`), networking (`WebHost.kt`), test driver |
+| `android/app/`               | The Android demo app                                                                     |
 | `tools/test-server.mjs`      | HTTP + WebSocket server for the self-test's network step (no dependencies)               |
 
 To run on a real iPhone: `cd ios && xcodegen generate`, open `SvelteUIKit.xcodeproj`, pick your team under
@@ -91,19 +151,19 @@ Signing, change the bundle identifier (`dev.svelte-appkit.demo`) to one of yours
 ## How it works
 
 ```
-App.svelte ──► js/src/renderer.ts ──batch of ops──► NativeTree.swift ──► NSStackView / NSTextField / NSButton
+App.svelte ──► renderer.ts ──batch of ops──► NativeTree.swift ──► NSStackView / NSTextField / NSButton
    ▲               (tree of plain JS objects)        (one view per node id)        │
    └──────────────── __dispatch(id, "click" | "input" | "submit", payload) ◄───────┘
 ```
 
-- **`js/src/renderer.ts`** implements Svelte's `Renderer`. Svelte asks it about the tree synchronously
+- **`packages/svelte-appkit/src/renderer.ts`** implements Svelte's `Renderer`. Svelte asks it about the tree synchronously
   (`getParent`, `getNextSibling`, ...), so the tree lives in JS as plain objects. Changes made during a tick
   are sent to Swift in one call, `__native.apply(ops)`, at the next microtask. Native views are created lazily.
   Nodes that are removed and not re-inserted in the same tick are released.
 - **`Sources/SvelteNativeCore/JSRuntime.swift`** creates the `JSContext` and installs the browser-like globals
   Svelte needs: `console`, `setTimeout`/`setInterval`, `queueMicrotask`, `performance.now`. JavaScriptCore
   drains its microtasks whenever a call from Swift returns, so Svelte's effects run right after each event or timer.
-- **`js/src/web.ts`** gives the app `fetch` (with `Headers` and `Response`), `WebSocket` and `localStorage`.
+- **`packages/svelte-appkit/src/web.ts`** gives the app `fetch` (with `Headers` and `Response`), `WebSocket` and `localStorage`.
   Neither JavaScriptCore nor QuickJS has them, so each host provides a few string-only primitives
   (`__native.http`, `wsOpen`/`wsSend`/`wsClose`, `storage`) and calls back `__httpDone` and `__wsEvent`.
   The browser-like part is written once in JS. The hosts use `URLSession` and `UserDefaults`
@@ -116,14 +176,15 @@ App.svelte ──► js/src/renderer.ts ──batch of ops──► NativeTree.s
   presses its real controls: `AppKitTestDriver`, `UIKitTestDriver` (through `SelfTestScript` in the
   Swift core) and `SelfTest.kt`. A last step checks `fetch`, `WebSocket` and `localStorage` against
   `tools/test-server.mjs`, which the run scripts start (Android reaches it through `adb reverse`).
-- **Android** (`android/app/src/main/java/.../`): `JSRuntime.kt` runs the same bundle in QuickJS
+- **Android** (`android/svelte-appkit/src/main/java/dev/svelteappkit/`): `JSRuntime.kt` runs the same bundle in QuickJS
   ([quickjs-wrapper](https://github.com/HarlonWang/quickjs-wrapper), prebuilt). Op batches and events
   cross the bridge as JSON, and the timers live in JS, with Kotlin scheduling the wake-ups.
   `AndroidTree.kt` maps node ids to views: `box` is a `LinearLayout` (`grow` is the child's layout weight,
   `gap` an empty divider), `scroll` a `ScrollView`, `slider` a `SeekBar`, `toggle` a `Switch`.
   Sizes are dp and text sizes sp.
-- **`js/vite.config.ts`** builds one IIFE script, `js/dist/app.js`. It resolves Svelte with the
-  `svelte-custom-renderer` condition and points `experimental.customRenderer` at `renderer.ts`.
+- **`svelte-appkit/vite`** (`packages/svelte-appkit/vite.js`) builds one IIFE script, `js/dist/app.js`
+  for the demo. It resolves Svelte with the `svelte-custom-renderer` condition and points
+  `experimental.customRenderer` at `renderer.ts`.
 
 ## Elements
 

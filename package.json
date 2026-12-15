@@ -1,0 +1,10 @@
+{
+	"name": "svelte-appkit-workspace",
+	"private": true,
+	"license": "MIT",
+	"packageManager": "pnpm@12.21.0",
+	"scripts": {
+		"build": "pnpm --filter svelte-appkit-demo build",
+		"check": "pnpm --filter svelte-appkit-demo check"
+	}
+}

@@ -1,3 +1,4 @@
+#if os(iOS)
 import SvelteNativeCore
 import UIKit
 
@@ -98,3 +99,4 @@ final class UIKitTestDriver: SelfTestDriver {
 		try? image.pngData()?.write(to: url)
 	}
 }
+#endif

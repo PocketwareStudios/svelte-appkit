@@ -5,10 +5,10 @@
 set -e
 cd "$(dirname "$0")"
 (cd js && pnpm install --silent && pnpm build >/dev/null)
-mkdir -p Sources/SvelteAppKit/Resources
-cp js/dist/app.js Sources/SvelteAppKit/Resources/app.js
+mkdir -p Sources/SvelteAppKitDemo/Resources
+cp js/dist/app.js Sources/SvelteAppKitDemo/Resources/app.js
 swift build -q
-BIN="$(swift build --show-bin-path)/SvelteAppKit"
+BIN="$(swift build --show-bin-path)/SvelteAppKitDemo"
 if [ "$1" = "--self-test" ]; then
 	# The network step talks to tools/test-server.mjs.
 	PORT="${SELFTEST_PORT:-8787}"

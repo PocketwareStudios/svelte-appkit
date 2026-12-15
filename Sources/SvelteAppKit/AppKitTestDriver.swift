@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 import SvelteNativeCore
 
@@ -95,3 +96,4 @@ final class AppKitTestDriver: SelfTestDriver {
 		try? rep.representation(using: .png, properties: [:])?.write(to: url)
 	}
 }
+#endif

@@ -1,0 +1,55 @@
+package dev.svelteappkit
+
+import android.app.Activity
+import android.view.ViewGroup
+import android.view.WindowInsets
+import java.io.File
+
+/**
+ * Runs a svelte-appkit bundle (the script built by the `svelte-appkit/vite` plugin) and shows it in
+ * Android views. Put [view] on screen, then load the script:
+ *
+ *     val host = SvelteHost(this)
+ *     setContentView(host.view)
+ *     host.loadAsset("app.js")
+ *
+ * The root `box` fills [view], so `grow` can use the height. With [fitSystemWindows], [view] pads
+ * itself by the system bars, display cutout and keyboard.
+ */
+class SvelteHost(private val activity: Activity, fitSystemWindows: Boolean = true) {
+    val view: ViewGroup
+    private val tree: AndroidTree
+    private val runtime: JSRuntime
+
+    init {
+        val root = BoxLayout(activity)
+        root.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        if (fitSystemWindows) {
+            root.setOnApplyWindowInsetsListener { v, insets ->
+                val bars = insets.getInsets(
+                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()
+                )
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                WindowInsets.CONSUMED
+            }
+        }
+        view = root
+        tree = AndroidTree(activity, root)
+        runtime = JSRuntime(activity.applicationContext, tree)
+        tree.onEvent = { id, type, payload -> runtime.dispatch(id, type, payload) }
+    }
+
+    /** Evaluates the bundle: it mounts the app and builds the views. */
+    fun load(script: String, name: String = "app.js") = runtime.evaluate(script, name)
+
+    /** [load]s a script from the app's assets. */
+    fun loadAsset(path: String = "app.js") =
+        load(activity.assets.open(path).bufferedReader().use { it.readText() }, path)
+
+    /**
+     * Runs the bundle's self-test (`__runSelfTest`, see the repo's js/src/selftest.ts) with the real
+     * controls, writes its snapshots and `tree.txt` to [dir], then closes the activity. [server] is
+     * tools/test-server.mjs's address, for the network step.
+     */
+    fun runSelfTest(dir: File, server: String?) = SelfTest(activity, tree, runtime, dir, server).run()
+}

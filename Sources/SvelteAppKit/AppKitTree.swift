@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 import SvelteNativeCore
 
@@ -486,3 +487,4 @@ final class NodeButton: NSButton {
 final class NodeTextField: NSTextField {
 	var nodeId = 0
 }
+#endif

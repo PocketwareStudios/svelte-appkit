@@ -1,4 +1,4 @@
-package dev.svelteappkit.demo
+package dev.svelteappkit
 
 import android.content.Context
 import android.os.Handler

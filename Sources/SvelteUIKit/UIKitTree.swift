@@ -1,3 +1,4 @@
+#if os(iOS)
 import SvelteNativeCore
 import UIKit
 
@@ -401,3 +402,4 @@ final class ScrollBox: UIScrollView {
 
 	required init?(coder: NSCoder) { fatalError("not used") }
 }
+#endif

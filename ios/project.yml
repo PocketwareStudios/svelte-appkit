@@ -19,7 +19,7 @@ targets:
         buildPhase: resources
     dependencies:
       - package: SvelteNative
-        product: SvelteNativeCore
+        product: SvelteUIKit
     info:
       path: Info.plist
       properties:

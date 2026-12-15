@@ -6,7 +6,7 @@
  * collected during a tick and sent to Swift in one batch (`__native.apply(ops)`), where each
  * node becomes an AppKit view. Events come back through `__dispatch`.
  *
- * Element kinds (see Sources/SvelteAppKit/NativeTree.swift):
+ * Element kinds (see NativeTree in Sources/SvelteNativeCore/NativeOps.swift):
  * - containers: `root` (the window), `box` (a stack: direction, gap, padding, align, ...),
  *   `scroll` (a column inside a native scroll view)
  * - labels: `text`, `button` — their text is all the text nodes inside them, joined
