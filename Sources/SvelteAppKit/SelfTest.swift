@@ -60,7 +60,7 @@ final class AppKitTestDriver: SelfTestDriver {
 
 	func scrollMetrics() -> (visible: Double, content: Double)? {
 		guard let scroll = scrollView, let column = scroll.documentView else { return nil }
-		return (scroll.contentView.bounds.height, column.frame.height)
+		return (Double(scroll.contentView.bounds.height), Double(column.frame.height))
 	}
 
 	func scrollToEnd() -> Bool {

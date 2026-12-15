@@ -64,7 +64,7 @@ final class UIKitTestDriver: SelfTestDriver {
 
 	func scrollMetrics() -> (visible: Double, content: Double)? {
 		guard let scroll = scrollView else { return nil }
-		return (scroll.bounds.height, scroll.contentSize.height)
+		return (Double(scroll.bounds.height), Double(scroll.contentSize.height))
 	}
 
 	func scrollToEnd() -> Bool {
