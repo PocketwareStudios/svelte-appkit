@@ -15,9 +15,9 @@ BUNDLE_ID=dev.svelte-appkit.demo
 
 (cd ../js && pnpm install --silent && pnpm build >/dev/null)
 xcodegen generate --quiet
-xcodebuild -project SvelteUIKit.xcodeproj -scheme SvelteUIKit \
+xcodebuild -project SvelteUIKitDemo.xcodeproj -scheme SvelteUIKitDemo \
 	-destination "platform=iOS Simulator,name=$DEVICE" -derivedDataPath build -quiet build
-APP=build/Build/Products/Debug-iphonesimulator/SvelteUIKit.app
+APP=build/Build/Products/Debug-iphonesimulator/SvelteUIKitDemo.app
 
 xcrun simctl boot "$DEVICE" 2>/dev/null || true
 xcrun simctl bootstatus "$DEVICE" >/dev/null

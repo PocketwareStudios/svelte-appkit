@@ -1,6 +1,6 @@
 # Xcode project for the iOS host: `xcodegen generate` (ios/run.sh does it). The .xcodeproj and
 # Info.plist are generated, not committed.
-name: SvelteUIKit
+name: SvelteUIKitDemo
 options:
   bundleIdPrefix: dev.svelte-appkit
   deploymentTarget:
@@ -9,7 +9,7 @@ packages:
   SvelteNative:
     path: ..
 targets:
-  SvelteUIKit:
+  SvelteUIKitDemo:
     type: application
     platform: iOS
     sources:

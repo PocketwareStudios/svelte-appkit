@@ -145,7 +145,7 @@ The demos do it in `run.sh`, `ios/project.yml` and `android/run.sh`.
 | `android/app/`               | The Android demo app                                                                     |
 | `tools/test-server.mjs`      | HTTP + WebSocket server for the self-test's network step (no dependencies)               |
 
-To run on a real iPhone: `cd ios && xcodegen generate`, open `SvelteUIKit.xcodeproj`, pick your team under
+To run on a real iPhone: `cd ios && xcodegen generate`, open `SvelteUIKitDemo.xcodeproj`, pick your team under
 Signing, change the bundle identifier (`dev.svelte-appkit.demo`) to one of yours, and run.
 
 ## How it works

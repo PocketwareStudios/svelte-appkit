@@ -7,7 +7,7 @@ Sources/SvelteAppKitDemo/Resources/app.js
 !docs/*.png
 .DS_Store
 ios/build/
-ios/SvelteUIKit.xcodeproj/
+ios/SvelteUIKitDemo.xcodeproj/
 ios/Info.plist
 android/.gradle/
 android/build/
