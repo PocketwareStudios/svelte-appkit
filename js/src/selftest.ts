@@ -228,6 +228,15 @@ function next<T = unknown[]>(emitter: { once(event: string, h: (...args: any[]) 
 	});
 }
 
+/** Resolves once `ws` is open (now, or within 5 s): closing before that would abort the handshake. */
+function opened(ws: WebSocket) {
+	return new Promise<void>((resolve) => {
+		if (ws.readyState === 1) return resolve();
+		const timer = setTimeout(resolve, 5000);
+		ws.addEventListener('open', () => (clearTimeout(timer), resolve()));
+	});
+}
+
 async function serverStep() {
 	const lines: string[] = [];
 	const check = (success: unknown, message: string) => {
@@ -257,7 +266,7 @@ async function serverStep() {
 	const client = socketEvents(ws, () => {}, (data) => {
 		if (data === 'echo: hi ✓') socket.close(4004, 'not a member');
 	});
-	await sleep(100); // the client's open event
+	await opened(ws);
 	const pong = next(socket, 'pong');
 	socket.ping();
 	check((await pong) !== 'timeout', 'ping gets a pong');
@@ -273,7 +282,7 @@ async function serverStep() {
 	const socket2 = await second;
 	if (socket2 !== 'timeout') {
 		const closed = next<[number, string]>(socket2[0], 'close');
-		await sleep(100);
+		await opened(ws2);
 		ws2.close(1000, 'done');
 		const result = await closed;
 		check(result !== 'timeout' && result[0] === 1000 && result[1] === 'done', `sees the client close (${result})`);
@@ -286,7 +295,7 @@ async function serverStep() {
 	if (socket3 !== 'timeout') {
 		const events = socketEvents(ws3, () => {}, () => {});
 		const closed = next<[number]>(socket3[0], 'close');
-		await sleep(100);
+		await opened(ws3);
 		ws3.send('x'.repeat(200));
 		const result = await closed;
 		const seenByClient = await events;
@@ -298,7 +307,7 @@ async function serverStep() {
 	const socket4 = await fourth;
 	if (socket4 !== 'timeout') {
 		const events = socketEvents(ws4, () => {}, () => {});
-		await sleep(100);
+		await opened(ws4);
 		const stopped = next(wss, 'close');
 		wss.close();
 		check((await stopped) !== 'timeout' && wss.address() === null, 'stops');

@@ -139,7 +139,11 @@ final class ServerHost {
 				if error == nil { self.sendClose(connection, code: code, reason: "") }
 				return self.finish(conn, code: code, reason: text, cancel: error != nil)
 			}
-			if error != nil { return self.finish(conn, code: 1006, reason: "", cancel: true) }
+			if let error {
+				// No close frame: the client vanished (or the system reports the close this way).
+				FileHandle.standardError.write(Data("[server] connection \(conn) ended without a close frame: \(error)\n".utf8))
+				return self.finish(conn, code: 1006, reason: "", cancel: true)
+			}
 			if metadata?.opcode == .text || metadata?.opcode == .binary {
 				self.emit(self.connections[conn]!.server, conn, "message", text)
 			}
