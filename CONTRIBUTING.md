@@ -1,6 +1,15 @@
 # Contributing
 
-Thanks for looking. This is an early experiment, so issues and small pull requests are the most useful.
+Thanks for looking. This is a work in progress, so issues and small pull requests are the most useful.
+
+## Vibe coding welcome
+
+This project is vibe coded: most of it was written by an AI coding agent and checked through the
+self-tests. Pull requests written the same way are welcome. Spending your own tokens on an item from
+the README's "Possible next steps" is the fastest way to help. Two asks:
+
+- Read the diff before you open the pull request, and say which agent or model you used.
+- Keep each pull request to one thing (one element, one platform, one fix), with the self-tests passing.
 
 ## Before you open a pull request
 
@@ -8,16 +17,18 @@ Thanks for looking. This is an early experiment, so issues and small pull reques
    ```sh
    ./run.sh --self-test /tmp/check-mac
    ios/run.sh --self-test /tmp/check-ios
+   android/run.sh --self-test /tmp/check-android
    ```
    Look at the PNGs they write: a layout bug can pass the checks.
 2. Run `pnpm check` in `js/` (0 errors).
 3. A new element needs all of these: its tag in `js/src/renderer.ts`, its types in `js/src/elements.d.ts`,
-   a view in `AppKitTree.swift` **and** `UIKitTree.swift`, a row in the README's element table, and a
-   self-test step in `SelfTestScript.swift` with both drivers.
+   a view in `AppKitTree.swift`, `UIKitTree.swift` **and** `AndroidTree.kt`, a row in the README's
+   element table, and a self-test step in `SelfTestScript.swift` and its Kotlin copy (`SelfTest.kt`),
+   with every driver.
 
 ## Scope
 
-- macOS and iOS first. Another platform is welcome as a separate `NativeTree` implementation that
+- macOS, iOS and Android. Another platform is welcome as a separate `NativeTree` implementation that
   passes the same self-test.
 - The system's own controls and look. Custom-drawn widgets are out of scope.
 - Svelte's custom renderer API is experimental. When Svelte changes it, pin the version in `js/package.json`

@@ -1,0 +1,590 @@
+package dev.svelteappkit.demo
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.ColorFilter
+import android.graphics.Outline
+import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.util.Base64
+import android.util.Log
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewOutlineProvider
+import android.view.inputmethod.EditorInfo
+import android.widget.Button
+import android.widget.EditText
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.SeekBar
+import android.widget.Switch
+import android.widget.TextView
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URL
+import java.util.concurrent.Executors
+import kotlin.math.roundToInt
+
+/**
+ * The Android view layer: one classic Android view per node id. The counterpart of UIKitTree.swift
+ * and AppKitTree.swift, with the same elements and attributes (see the README).
+ *
+ * - `root` (id 0) and `box`: [BoxLayout] (a LinearLayout); `grow` is the child's layout weight
+ * - `scroll`: [ScrollBox], a ScrollView around a column
+ * - `text` / `label`: TextView; `button`: Button; `input`: EditText
+ * - `slider`: [NodeSlider] (SeekBar); `toggle`: [NodeSwitch] (Switch); `img`: [ImageBox] (ImageView)
+ *
+ * Sizes from JS (gap, padding, width, ...) are dp; text sizes are sp.
+ */
+class AndroidTree(private val context: Context, root: BoxLayout) {
+    private val views = HashMap<Int, View>()
+    private val kinds = HashMap<Int, String>()
+    private val ids = HashMap<View, Int>()
+    private val grows = HashSet<Int>()
+    private val widths = HashMap<Int, Int>()
+    private val heights = HashMap<Int, Int>()
+    private val backgrounds = HashMap<Int, Pair<Int?, Float>>()
+    private val fonts = HashMap<Int, Pair<Float, Int>>()
+
+    /** Set once the JS runtime exists (events go back through it). */
+    var onEvent: ((Int, String, Map<String, Any?>) -> Unit)? = null
+
+    init {
+        views[0] = root
+        kinds[0] = "root"
+        ids[root] = 0
+    }
+
+    val root: BoxLayout get() = views[0] as BoxLayout
+
+    private fun dp(value: Double): Int =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), context.resources.displayMetrics).roundToInt()
+
+    private fun toDp(px: Int): Int = (px / context.resources.displayMetrics.density).roundToInt()
+
+    /** The layout holding a container's children: the box itself, or the column of a scroll. */
+    private fun stack(id: Int): BoxLayout? = views[id] as? BoxLayout ?: (views[id] as? ScrollBox)?.column
+
+    // MARK: ops
+
+    /** Applies one batch from JS: `[op, id, ...args]` arrays. */
+    fun apply(ops: JSONArray) {
+        for (i in 0 until ops.length()) {
+            val op = ops.optJSONArray(i) ?: continue
+            val id = op.optInt(1, -1)
+            when (op.optString(0)) {
+                "create" -> create(id, op.optString(2, "box"))
+                "attr" -> setAttribute(id, op.optString(2), AttrValue(if (op.length() > 3) op.opt(3) else null))
+                "text" -> setText(id, op.optString(2))
+                "children" -> {
+                    val list = op.optJSONArray(2) ?: JSONArray()
+                    setChildren(id, (0 until list.length()).map { list.getInt(it) })
+                }
+                "release" -> release(id)
+                else -> Log.w("SvelteNative", "unknown op ${op.optString(0)}")
+            }
+        }
+    }
+
+    private fun create(id: Int, kind: String) {
+        val view: View = when (kind) {
+            "scroll" -> ScrollBox(context).also { ids[it.column] = id }
+            "text", "label" -> TextView(context).apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, DEFAULT_TEXT_SP)
+                setTextColor(themeColor(android.R.attr.textColorPrimary))
+            }
+            "button" -> Button(context).apply {
+                isAllCaps = false
+                minWidth = 0
+                minimumWidth = 0
+                setPadding(dp(14.0), paddingTop, dp(14.0), paddingBottom)
+                setOnClickListener { onEvent?.invoke(id, "click", emptyMap()) }
+            }
+            "img" -> ImageBox(context)
+            "slider" -> NodeSlider(context).apply {
+                onInput = { onEvent?.invoke(id, "input", mapOf("value" to it)) }
+                onChange = { onEvent?.invoke(id, "change", mapOf("value" to it)) }
+            }
+            "toggle" -> NodeSwitch(context).apply {
+                setOnCheckedChangeListener { _, checked ->
+                    if (!fromJS) onEvent?.invoke(id, "change", mapOf("checked" to checked))
+                }
+            }
+            "input" -> NodeField(context).apply {
+                isSingleLine = true
+                inputType = InputType.TYPE_CLASS_TEXT
+                imeOptions = EditorInfo.IME_ACTION_DONE
+                addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                    override fun afterTextChanged(s: Editable?) {
+                        if (!fromJS) onEvent?.invoke(id, "input", mapOf("value" to s.toString()))
+                    }
+                })
+                setOnEditorActionListener { _, _, _ ->
+                    onEvent?.invoke(id, "submit", mapOf("value" to text.toString()))
+                    true
+                }
+            }
+            else -> BoxLayout(context) // box, and unknown tags
+        }
+        views[id] = view
+        kinds[id] = kind
+        ids[view] = id
+    }
+
+    private fun release(id: Int) {
+        val view = views.remove(id) ?: return
+        (view as? ScrollBox)?.let { ids.remove(it.column) }
+        (view.parent as? ViewGroup)?.removeView(view)
+        ids.remove(view)
+        kinds.remove(id)
+        grows.remove(id)
+        widths.remove(id)
+        heights.remove(id)
+        backgrounds.remove(id)
+        fonts.remove(id)
+    }
+
+    private fun setText(id: Int, text: String) {
+        (views[id] as? TextView)?.let { if (it !is EditText) it.text = text }
+    }
+
+    private fun setChildren(id: Int, children: List<Int>) {
+        val stack = stack(id) ?: return
+        val wanted = children.mapNotNull { views[it] }
+        val current = (0 until stack.childCount).map { stack.getChildAt(it) }
+        if (current != wanted) {
+            stack.removeAllViews()
+            for (view in wanted) {
+                (view.parent as? ViewGroup)?.removeView(view)
+                stack.addView(view)
+            }
+        }
+        layoutChildren(stack)
+    }
+
+    /**
+     * Each child's LayoutParams from its parent's direction and align and its own grow/width/height.
+     * Like NSStackView and CSS flexbox: children keep their natural size along the axis unless they
+     * grow; across it, a column fills by default and a row centers.
+     */
+    private fun layoutChildren(stack: BoxLayout) {
+        val row = stack.orientation == LinearLayout.HORIZONTAL
+        val align = stack.align ?: if (row) "center" else "fill"
+        for (i in 0 until stack.childCount) {
+            val child = stack.getChildAt(i)
+            val id = ids[child] ?: continue
+            val grow = id in grows
+            val w = widths[id]
+            val h = heights[id]
+            val lp = LinearLayout.LayoutParams(WRAP, WRAP)
+            lp.weight = if (grow) 1f else 0f
+            if (row) {
+                lp.width = w ?: if (grow) 0 else WRAP
+                lp.height = h ?: if (align == "fill") MATCH else WRAP
+                lp.gravity = when (align) {
+                    "start" -> Gravity.TOP
+                    "end" -> Gravity.BOTTOM
+                    "center" -> Gravity.CENTER_VERTICAL
+                    else -> Gravity.NO_GRAVITY
+                }
+            } else {
+                lp.height = h ?: if (grow) 0 else WRAP
+                lp.width = w ?: if (align == "fill") MATCH else WRAP
+                lp.gravity = when (align) {
+                    "start" -> Gravity.START
+                    "end" -> Gravity.END
+                    "center" -> Gravity.CENTER_HORIZONTAL
+                    else -> Gravity.NO_GRAVITY
+                }
+            }
+            child.layoutParams = lp
+        }
+    }
+
+    private fun relayoutParent(view: View) {
+        (view.parent as? BoxLayout)?.let { layoutChildren(it) }
+    }
+
+    private fun setAttribute(id: Int, name: String, value: AttrValue) {
+        val view = views[id] ?: return
+        when (name) {
+            "grow" -> {
+                if (value.isOn) grows.add(id) else grows.remove(id)
+                return relayoutParent(view)
+            }
+            "width", "height" -> {
+                val map = if (name == "width") widths else heights
+                val n = value.number
+                if (n == null) map.remove(id) else map[id] = dp(n)
+                return relayoutParent(view)
+            }
+            "background", "radius" -> {
+                val (color, radius) = backgrounds[id] ?: (null to 0f)
+                val next = if (name == "background") (value.string?.let { color(it) } to radius)
+                else (color to dp(value.number ?: 0.0).toFloat())
+                backgrounds[id] = next
+                applyBackground(view, next.first, next.second)
+                return
+            }
+        }
+
+        stack(id)?.let { stack ->
+            when (name) {
+                "direction" -> {
+                    stack.orientation = if (value.string == "row") LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+                    layoutChildren(stack)
+                }
+                "gap" -> stack.gap = dp(value.number ?: 0.0)
+                "padding" -> dp(value.number ?: 0.0).let { stack.setPadding(it, it, it, it) }
+                "align" -> {
+                    stack.align = value.string
+                    layoutChildren(stack)
+                }
+            }
+            return
+        }
+
+        when (view) {
+            is NodeSlider -> when (name) {
+                "value" -> view.setFromJS(value = value.number ?: 0.0)
+                "min" -> view.setFromJS(min = value.number ?: 0.0)
+                "max" -> view.setFromJS(max = value.number ?: 100.0)
+                "step" -> view.setFromJS(step = value.number ?: 0.0)
+                "disabled" -> view.isEnabled = !value.isOn
+            }
+            is NodeSwitch -> when (name) {
+                "checked" -> view.setFromJS(value.isOn)
+                "disabled" -> view.isEnabled = !value.isOn
+            }
+            is ImageBox -> when (name) {
+                "src" -> loadImage(id, view, value.string)
+                "fit" -> view.scaleType = when (value.string) {
+                    "cover" -> ImageView.ScaleType.CENTER_CROP
+                    "fill" -> ImageView.ScaleType.FIT_XY
+                    else -> ImageView.ScaleType.FIT_CENTER
+                }
+                "alt" -> view.contentDescription = value.string
+            }
+            is NodeField -> when (name) {
+                "value" -> {
+                    val text = value.string ?: ""
+                    if (view.text.toString() != text) view.setFromJS(text) // don't move the caret needlessly
+                }
+                "placeholder" -> view.hint = value.string
+            }
+            is Button -> if (name == "disabled") view.isEnabled = !value.isOn
+            is TextView -> {
+                var (size, weight) = fonts[id] ?: (DEFAULT_TEXT_SP to 400)
+                when (name) {
+                    "size" -> size = value.number?.toFloat() ?: DEFAULT_TEXT_SP
+                    "weight" -> weight = when (value.string) {
+                        "medium" -> 500
+                        "semibold" -> 600
+                        "bold" -> 700
+                        else -> 400
+                    }
+                    "color" -> {
+                        val c = value.string?.let { color(it) }
+                        if (c != null) view.setTextColor(c) else view.setTextColor(themeColor(android.R.attr.textColorPrimary))
+                        return
+                    }
+                    else -> return
+                }
+                fonts[id] = size to weight
+                view.setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
+                view.typeface = Typeface.create(Typeface.DEFAULT, weight, false)
+            }
+        }
+    }
+
+    private fun applyBackground(view: View, color: Int?, radius: Float) {
+        if (view is ImageBox) {
+            view.setBackgroundColor(color ?: 0)
+        } else if (color != null) {
+            view.background = GradientDrawable().apply {
+                setColor(color)
+                cornerRadius = radius
+            }
+        } else if (radius == 0f) {
+            view.background = null
+        }
+        view.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(v: View, outline: Outline) = outline.setRoundRect(0, 0, v.width, v.height, radius)
+        }
+        view.clipToOutline = radius > 0
+    }
+
+    /** Loads `src`, then fires `load` (natural size in pixels) or `error`. Stale loads are dropped. */
+    private fun loadImage(id: Int, box: ImageBox, src: String?) {
+        box.src = src
+        box.setImageDrawable(null)
+        if (src.isNullOrEmpty()) {
+            box.state = "empty"
+            return
+        }
+        box.state = "loading"
+        ImageLoader.load(src) { bitmap ->
+            if (box.src != src || views[id] !== box) return@load
+            if (bitmap != null) {
+                box.setImageBitmap(bitmap)
+                box.state = "loaded ${bitmap.width}×${bitmap.height}"
+                onEvent?.invoke(id, "load", mapOf("naturalWidth" to bitmap.width, "naturalHeight" to bitmap.height))
+            } else {
+                box.state = "failed"
+                onEvent?.invoke(id, "error", emptyMap())
+            }
+        }
+    }
+
+    private fun color(value: String): Int? = when (value) {
+        "secondary" -> themeColor(android.R.attr.textColorSecondary)
+        "accent" -> themeColor(android.R.attr.colorAccent)
+        "label" -> themeColor(android.R.attr.textColorPrimary)
+        else -> parseHexColor(value)
+    }
+
+    private fun themeColor(attr: Int): Int {
+        val a = context.obtainStyledAttributes(intArrayOf(attr))
+        try {
+            return a.getColor(0, 0)
+        } finally {
+            a.recycle()
+        }
+    }
+
+    // MARK: debug
+
+    /** The view tree as indented text, `<kind> [x,y w×h] ...` per line in dp (used by the self-test). */
+    fun describe(): String = StringBuilder().also { describe(root, 0, it) }.toString()
+
+    private fun describe(view: View, depth: Int, out: StringBuilder) {
+        val kind = ids[view]?.let { kinds[it] } ?: "?"
+        out.append("  ".repeat(depth))
+            .append("<$kind> [${toDp(view.left)},${toDp(view.top)} ${toDp(view.width)}×${toDp(view.height)}]")
+        when (view) {
+            is NodeSlider -> out.append(" value ${formatSliderValue(view.value)}")
+            is NodeSwitch -> out.append(if (view.isChecked) " checked" else " unchecked")
+            is ImageBox -> out.append(" ${view.state}")
+            is TextView -> out.append(" \"${view.text}\"")
+            is ScrollBox -> out.append(" content ${toDp(view.column.height)} at ${toDp(view.scrollY)}")
+        }
+        out.append('\n')
+        val stack = view as? BoxLayout ?: (view as? ScrollBox)?.column ?: return
+        for (i in 0 until stack.childCount) describe(stack.getChildAt(i), depth + 1, out)
+    }
+
+    companion object {
+        const val DEFAULT_TEXT_SP = 16f
+        private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+        private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+    }
+}
+
+/** An attribute value from JS (`null`/missing when removed). */
+class AttrValue(raw: Any?) {
+    private val raw: Any? = if (raw == JSONObject.NULL) null else raw
+    val isOn: Boolean get() = raw != null && raw != false
+    val number: Double? get() = (raw as? Number)?.toDouble() ?: (raw as? String)?.toDoubleOrNull()
+    val string: String? get() = raw?.let { if (it is Double && it == Math.floor(it)) it.toLong().toString() else it.toString() }
+}
+
+/** `value` for describe(): whole numbers without decimals (same as SvelteNativeCore). */
+fun formatSliderValue(value: Double): String =
+    if (value == Math.rint(value)) value.toLong().toString() else String.format("%.2f", value)
+
+/** ARGB of `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`. */
+fun parseHexColor(value: String): Int? {
+    var hex = value.trim()
+    if (!hex.startsWith("#")) return null
+    hex = hex.substring(1)
+    if (hex.length == 3 || hex.length == 4) hex = hex.map { "$it$it" }.joinToString("")
+    if (hex.length != 6 && hex.length != 8) return null
+    val rgba = hex.toLongOrNull(16) ?: return null
+    val v = if (hex.length == 8) rgba else (rgba shl 8) or 0xff
+    val a = (v and 0xff).toInt()
+    return (a shl 24) or (v shr 8).toInt()
+}
+
+/** `box`: a LinearLayout with `gap` (an empty divider between children) and `align`. */
+class BoxLayout(context: Context) : LinearLayout(context) {
+    var align: String? = null
+
+    var gap = 0
+        set(value) {
+            field = value
+            dividerDrawable = if (value > 0) GapDrawable(value) else null
+            showDividers = if (value > 0) SHOW_DIVIDER_MIDDLE else SHOW_DIVIDER_NONE
+        }
+
+    init {
+        orientation = VERTICAL
+    }
+
+    private class GapDrawable(private val size: Int) : Drawable() {
+        override fun getIntrinsicWidth() = size
+        override fun getIntrinsicHeight() = size
+        override fun draw(canvas: Canvas) {}
+        override fun setAlpha(alpha: Int) {}
+        override fun setColorFilter(colorFilter: ColorFilter?) {}
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity() = PixelFormat.TRANSPARENT
+    }
+}
+
+/** `scroll`: a vertical ScrollView whose content is a column as wide as the scroll view. */
+class ScrollBox(context: Context) : ScrollView(context) {
+    val column = BoxLayout(context)
+
+    init {
+        addView(column, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+    }
+}
+
+/**
+ * `slider`: a SeekBar over min…max. SeekBar only has whole-number progress from 0, so with a `step`
+ * each unit is one step (values snap to it); without, the range is split in 1000 units.
+ */
+class NodeSlider(context: Context) : SeekBar(context) {
+    private var min = 0.0
+    private var maxValue = 100.0
+    private var step = 0.0
+    private var wanted = 0.0
+    private var lastSent: Double? = null
+    var onInput: ((Double) -> Unit)? = null
+    var onChange: ((Double) -> Unit)? = null
+
+    private val unit get() = if (step > 0) step else (maxValue - min) / 1000
+    val value get() = if (unit > 0) min + progress * unit else min
+
+    private val listener = object : OnSeekBarChangeListener {
+        override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
+            if (!fromUser) return
+            wanted = value
+            if (wanted == lastSent) return
+            lastSent = wanted
+            onInput?.invoke(wanted)
+        }
+        override fun onStartTrackingTouch(seekBar: SeekBar) {}
+        override fun onStopTrackingTouch(seekBar: SeekBar) {
+            onChange?.invoke(value)
+        }
+    }
+
+    init {
+        setOnSeekBarChangeListener(listener)
+        sync()
+    }
+
+    fun setFromJS(value: Double? = null, min: Double? = null, max: Double? = null, step: Double? = null) {
+        value?.let { wanted = it }
+        min?.let { this.min = it }
+        max?.let { this.maxValue = it }
+        step?.let { this.step = it }
+        sync()
+    }
+
+    /** Re-applies the range and the value JS asked for (re-clamped to the range). */
+    private fun sync() {
+        val units = if (unit > 0) ((maxValue - min) / unit).roundToInt() else 0
+        setMax(units)
+        progress = toProgress(wanted)
+    }
+
+    private fun toProgress(v: Double) =
+        if (unit > 0) ((v.coerceIn(min, maxValue) - min) / unit).roundToInt() else 0
+
+    /** What a drag step does: move, then the change listener as from the user (for the self-test). */
+    fun dragTo(v: Double) {
+        progress = toProgress(v)
+        listener.onProgressChanged(this, progress, true)
+    }
+
+    /** What lifting the finger does. */
+    fun release() = listener.onStopTrackingTouch(this)
+}
+
+/** `toggle`: a Switch whose listener ignores changes that came from JS. */
+@Suppress("DEPRECATION")
+class NodeSwitch(context: Context) : Switch(context) {
+    var fromJS = false
+        private set
+
+    fun setFromJS(checked: Boolean) {
+        if (isChecked == checked) return
+        fromJS = true
+        isChecked = checked
+        fromJS = false
+    }
+}
+
+/** `input`: an EditText whose text watcher ignores text set from JS. */
+class NodeField(context: Context) : EditText(context) {
+    var fromJS = false
+        private set
+
+    fun setFromJS(value: String) {
+        fromJS = true
+        setText(value)
+        setSelection(value.length)
+        fromJS = false
+    }
+}
+
+/** `img`: an ImageView that remembers its `src` and load state. */
+class ImageBox(context: Context) : ImageView(context) {
+    var src: String? = null
+    /** For describe(): empty, loading, loaded W×H, failed. */
+    var state = "empty"
+
+    init {
+        scaleType = ScaleType.FIT_CENTER
+        adjustViewBounds = false
+    }
+}
+
+/** Loads `data:`, `http(s)://` and `file://` images off the main thread, cached in memory by `src`. */
+object ImageLoader {
+    private val cache = HashMap<String, Bitmap>()
+    private val executor = Executors.newFixedThreadPool(4)
+    private val main = Handler(Looper.getMainLooper())
+
+    fun load(src: String, done: (Bitmap?) -> Unit) {
+        cache[src]?.let { cached -> main.post { done(cached) }; return }
+        executor.execute {
+            val bitmap = try {
+                val bytes = when {
+                    src.startsWith("data:") -> {
+                        val comma = src.indexOf(',')
+                        val meta = src.substring(5, comma)
+                        val body = src.substring(comma + 1)
+                        if (meta.endsWith(";base64")) Base64.decode(body, Base64.DEFAULT)
+                        else java.net.URLDecoder.decode(body, "UTF-8").toByteArray()
+                    }
+                    else -> URL(src).openStream().use { it.readBytes() }
+                }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            } catch (e: Exception) {
+                Log.w("SvelteNative", "image $src: ${e.message}")
+                null
+            }
+            main.post {
+                if (bitmap != null) cache[src] = bitmap
+                done(bitmap)
+            }
+        }
+    }
+}

@@ -1,21 +1,31 @@
 # svelte-appkit
 
-Svelte 5 components rendered as **native views** on macOS (AppKit) and iOS (UIKit), with no web view.
-It uses Svelte's experimental [custom renderer](https://svelte.dev/docs/svelte/custom-renderers) API.
-The Svelte code runs in JavaScriptCore, the JavaScript engine built into both systems. One Svelte bundle
-drives both apps.
+Svelte 5 components rendered as **native views** on macOS (AppKit), iOS (UIKit) and Android (Android
+views), with no web view. It uses Svelte's experimental
+[custom renderer](https://svelte.dev/docs/svelte/custom-renderers) API. The Svelte code runs in
+JavaScriptCore on Apple systems, the engine built into them, and in [QuickJS](https://bellard.org/quickjs/)
+on Android. One Svelte bundle drives all three apps.
 
-> **Status: experiment.** It's not ready for production apps. The element set is small, and the APIs will
-> change, both ours and Svelte's custom renderer.
+> [!WARNING]
+> **Work in progress.** This is an experiment, not ready for production apps. The element set is
+> small, and the APIs will change, both ours and Svelte's custom renderer.
+>
+> **Vibe coded.** Almost all of the code was written with an AI coding agent
+> ([Claude Code](https://claude.com/claude-code)), steered and checked by a human through the
+> self-tests and screenshots. Read it with that in mind. If you'd like to help it go faster, you can
+> share tokens: pick an item from [Possible next steps](#possible-next-steps), point your own agent at
+> it, and send a pull request. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 <p>
   <img src="docs/macos.png" alt="The demo app on macOS" height="420">
   &nbsp;
   <img src="docs/ios.png" alt="The same demo on iOS" height="420">
+  &nbsp;
+  <img src="docs/android.png" alt="The same demo on Android" height="420">
 </p>
 
-<sub>The same `App.svelte` running on macOS (left) and in the iOS Simulator (right). The screenshots were
-written by the self-test.</sub>
+<sub>The same `App.svelte` running on macOS, in the iOS Simulator and in the Android emulator. The
+screenshots were written by the self-test.</sub>
 
 ```svelte
 <box gap={12} padding={20} grow>
@@ -36,22 +46,29 @@ written by the self-test.</sub>
 
 Other projects put Svelte on native UI too (see [Related projects](#related-projects)). This one aims to be:
 
-- **Apple-only and small.** Swift plus one TypeScript file, with no Rust and no layout engine of its own.
-  AppKit and UIKit stack views do the layout.
-- **The system's own controls.** `NSSwitch`, `UISlider` and the other standard views, with their look,
-  behaviour and dark mode.
-- **Embeddable.** The core (`SvelteNativeCore`) is a Swift package. An existing app could host a Svelte
-  screen in one of its own views.
+- **Small.** One TypeScript renderer, plus a thin view layer per platform in that platform's own
+  language (Swift, Kotlin). No Rust and no layout engine of its own: stack views and `LinearLayout` do
+  the layout.
+- **The system's own controls.** `NSSwitch`, `UISlider`, `SeekBar` and the other standard views, with
+  their look, behaviour and dark mode.
+- **Embeddable.** The Apple core (`SvelteNativeCore`) is a Swift package, and the Android side is a few
+  Kotlin classes. An existing app could host a Svelte screen in one of its own views.
 
 ```sh
 ./run.sh                              # macOS: build the Svelte bundle and the Swift app, open the window
 ./run.sh --self-test /tmp/check       # macOS: click through the demo, write PNGs + the view tree, exit 0/1
 ios/run.sh                            # iOS: build, install and open in the Simulator (DEVICE="iPhone 17")
 ios/run.sh --self-test /tmp/check-ios # iOS: same self-test, in the Simulator
+android/run.sh                        # Android: build, install and open (boots the first emulator if none is running)
+android/run.sh --self-test /tmp/check-android
 ```
 
-Needs Xcode (Swift 6), Node 22, pnpm and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (iOS project).
-Tested on macOS 27 / Apple Silicon and the iOS 27.2 simulator.
+Needs Node 22 and pnpm, plus:
+- macOS and iOS: Xcode (Swift 6) and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (iOS project).
+- Android: the Android SDK (Android Studio's, or `ANDROID_HOME`), JDK 17+ and an emulator or a device.
+  Gradle comes with the wrapper.
+
+Tested on macOS 27 / Apple Silicon, the iOS 27.2 simulator and an Android 17 (API 37) emulator.
 
 ## Layout of the repo
 
@@ -61,6 +78,7 @@ Tested on macOS 27 / Apple Silicon and the iOS 27.2 simulator.
 | `Sources/SvelteNativeCore/`  | Shared Swift: JavaScriptCore runtime, the op protocol (`NativeTree`), the self-test script |
 | `Sources/SvelteAppKit/`      | macOS app: AppKit views (`AppKitTree.swift`), window, test driver                        |
 | `ios/`                       | iOS app: UIKit views (`Sources/UIKitTree.swift`), scene, test driver; `project.yml` for XcodeGen |
+| `android/`                   | Android app (Kotlin): QuickJS runtime (`JSRuntime.kt`), Android views (`AndroidTree.kt`), self-test |
 
 To run on a real iPhone: `cd ios && xcodegen generate`, open `SvelteUIKit.xcodeproj`, pick your team under
 Signing, change the bundle identifier (`dev.svelte-appkit.demo`) to one of yours, and run.
@@ -84,6 +102,12 @@ App.svelte ──► js/src/renderer.ts ──batch of ops──► NativeTree.s
   `setAttribute`, `setText`, `setChildren`, `release`. `AppKitTree` and `UIKitTree` map node ids to views.
 - **`SelfTestScript`** (core) runs the same steps and checks on both platforms through a small driver
   that presses the real controls.
+- **Android** (`android/app/src/main/java/.../`): `JSRuntime.kt` runs the same bundle in QuickJS
+  ([quickjs-wrapper](https://github.com/HarlonWang/quickjs-wrapper), prebuilt). Op batches and events
+  cross the bridge as JSON, and the timers live in JS, with Kotlin scheduling the wake-ups.
+  `AndroidTree.kt` maps node ids to views: `box` is a `LinearLayout` (`grow` is the child's layout weight,
+  `gap` an empty divider), `scroll` a `ScrollView`, `slider` a `SeekBar`, `toggle` a `Switch`.
+  Sizes are dp and text sizes sp.
 - **`js/vite.config.ts`** builds one IIFE script, `js/dist/app.js`. It resolves Svelte with the
   `svelte-custom-renderer` condition and points `experimental.customRenderer` at `renderer.ts`.
 
@@ -117,6 +141,10 @@ inside it, gives the list all the remaining height. Bare text inside a `box` bec
 - Images are cached in memory by `src` (`SvelteNativeCore/ImageLoader.swift`), with no disk cache. Plain
   `http://` URLs are blocked by iOS's App Transport Security unless the app's Info.plist allows them.
 - iOS: multi-line labels sometimes wrap before the full width (UIKit sizes them in two passes).
+- Android: the self-test is a Kotlin copy of `SelfTestScript.swift` (same steps and checks); they should
+  move to JS so every platform shares one script. QuickJS is an interpreter, slower than JavaScriptCore's
+  JIT, which matters only for big trees. `SeekBar` has whole-number steps only: without `step`, the
+  range is split in 1000.
 - Every row of a long list is a real view (no recycling): fine for dozens, not thousands.
 - Each event looks up its node by walking the tree, and `getNextSibling` scans the parent's children.
   Fine for a demo, not for big trees.
@@ -126,8 +154,8 @@ inside it, gives the list all the remaining height. Bare text inside a `box` bec
 1. Horizontal `scroll`, bundled image assets (today: data/http/file URLs), a `select` (`NSPopUpButton` / `UIMenu`).
 2. `fetch` and `WebSocket` bridged to `URLSession`, and `localStorage` bridged to `UserDefaults`.
 3. Hot reload: watch `js/dist/app.js`, then re-create the `JSContext` and root view.
-4. Android: the same `renderer.ts` on a JavaScript engine there (JavaScriptCore or Hermes) with a Kotlin
-   view layer. The op protocol is plain arrays, so it carries over.
+4. Move the self-test script to JS, shared by every platform; each keeps only its small driver.
+5. Windows: WinUI 3 in C#, with a JavaScript engine such as Jint or ClearScript.
 
 ## Related projects
 

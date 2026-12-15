@@ -9,3 +9,9 @@ Sources/SvelteAppKit/Resources/app.js
 ios/build/
 ios/SvelteUIKit.xcodeproj/
 ios/Info.plist
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/app/src/main/assets/app.js
+android/.kotlin/
