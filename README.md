@@ -74,8 +74,8 @@ Tested on macOS 27 / Apple Silicon, the iOS 27.2 simulator and an Android 17 (AP
 
 | Path                         | What                                                                                     |
 | ---------------------------- | ---------------------------------------------------------------------------------------- |
-| `js/`                        | The Svelte app (`src/App.svelte`) and the custom renderer (`src/renderer.ts`)            |
-| `Sources/SvelteNativeCore/`  | Shared Swift: JavaScriptCore runtime, the op protocol (`NativeTree`), the self-test script |
+| `js/`                        | The Svelte app (`src/App.svelte`), the custom renderer (`src/renderer.ts`) and the self-test (`src/selftest.ts`) |
+| `Sources/SvelteNativeCore/`  | Shared Swift: JavaScriptCore runtime, the op protocol (`NativeTree`), the self-test bridge |
 | `Sources/SvelteAppKit/`      | macOS app: AppKit views (`AppKitTree.swift`), window, test driver                        |
 | `ios/`                       | iOS app: UIKit views (`Sources/UIKitTree.swift`), scene, test driver; `project.yml` for XcodeGen |
 | `android/`                   | Android app (Kotlin): QuickJS runtime (`JSRuntime.kt`), Android views (`AndroidTree.kt`), self-test |
@@ -100,8 +100,11 @@ App.svelte ──► js/src/renderer.ts ──batch of ops──► NativeTree.s
   drains its microtasks whenever a call from Swift returns, so Svelte's effects run right after each event or timer.
 - **`NativeTree`** (`Sources/SvelteNativeCore/NativeOps.swift`) is what each platform implements: `create`,
   `setAttribute`, `setText`, `setChildren`, `release`. `AppKitTree` and `UIKitTree` map node ids to views.
-- **`SelfTestScript`** (core) runs the same steps and checks on both platforms through a small driver
-  that presses the real controls.
+- **`js/src/selftest.ts`** is the self-test, shared by every platform: it clicks through the demo,
+  checks the native view tree after each step and saves a snapshot per step. It reaches the native side
+  through one call, `__native.test(command, arg)`. Each platform answers it with a small driver that
+  presses its real controls: `AppKitTestDriver`, `UIKitTestDriver` (through `SelfTestScript` in the
+  Swift core) and `SelfTest.kt`.
 - **Android** (`android/app/src/main/java/.../`): `JSRuntime.kt` runs the same bundle in QuickJS
   ([quickjs-wrapper](https://github.com/HarlonWang/quickjs-wrapper), prebuilt). Op batches and events
   cross the bridge as JSON, and the timers live in JS, with Kotlin scheduling the wake-ups.
@@ -141,9 +144,8 @@ inside it, gives the list all the remaining height. Bare text inside a `box` bec
 - Images are cached in memory by `src` (`SvelteNativeCore/ImageLoader.swift`), with no disk cache. Plain
   `http://` URLs are blocked by iOS's App Transport Security unless the app's Info.plist allows them.
 - iOS: multi-line labels sometimes wrap before the full width (UIKit sizes them in two passes).
-- Android: the self-test is a Kotlin copy of `SelfTestScript.swift` (same steps and checks); they should
-  move to JS so every platform shares one script. QuickJS is an interpreter, slower than JavaScriptCore's
-  JIT, which matters only for big trees. `SeekBar` has whole-number steps only: without `step`, the
+- Android: QuickJS is an interpreter, slower than JavaScriptCore's JIT, which matters only for big
+  trees. `SeekBar` has whole-number steps only: without `step`, the
   range is split in 1000.
 - Every row of a long list is a real view (no recycling): fine for dozens, not thousands.
 - Each event looks up its node by walking the tree, and `getNextSibling` scans the parent's children.
@@ -154,8 +156,7 @@ inside it, gives the list all the remaining height. Bare text inside a `box` bec
 1. Horizontal `scroll`, bundled image assets (today: data/http/file URLs), a `select` (`NSPopUpButton` / `UIMenu`).
 2. `fetch` and `WebSocket` bridged to `URLSession`, and `localStorage` bridged to `UserDefaults`.
 3. Hot reload: watch `js/dist/app.js`, then re-create the `JSContext` and root view.
-4. Move the self-test script to JS, shared by every platform; each keeps only its small driver.
-5. Windows: WinUI 3 in C#, with a JavaScript engine such as Jint or ClearScript.
+4. Windows: WinUI 3 in C#, with a JavaScript engine such as Jint or ClearScript.
 
 ## Related projects
 

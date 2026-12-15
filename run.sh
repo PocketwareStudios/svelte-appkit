@@ -5,6 +5,7 @@
 set -e
 cd "$(dirname "$0")"
 (cd js && pnpm install --silent && pnpm build >/dev/null)
+mkdir -p Sources/SvelteAppKit/Resources
 cp js/dist/app.js Sources/SvelteAppKit/Resources/app.js
 swift build -q
 exec "$(swift build --show-bin-path)/SvelteAppKit" "$@"

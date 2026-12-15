@@ -59,7 +59,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 		if let dir = ProcessInfo.processInfo.environment["SELFTEST_DIR"] {
 			let driver = UIKitTestDriver(window: window, tree: tree)
 			testDriver = driver
-			SelfTestScript(driver: driver, dir: URL(fileURLWithPath: dir)).run()
+			SelfTestScript(driver: driver, dir: URL(fileURLWithPath: dir), runtime: runtime).run()
 		}
 	}
 }

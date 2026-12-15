@@ -37,7 +37,7 @@ class MainActivity : Activity() {
         runtime.evaluate(script, "app.js")
 
         if (intent.getBooleanExtra("selftest", false)) {
-            SelfTest(this, tree, File(filesDir, "selftest")).run()
+            SelfTest(this, tree, runtime, File(filesDir, "selftest")).run()
         }
     }
 }

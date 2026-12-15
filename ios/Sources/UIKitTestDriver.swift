@@ -1,7 +1,7 @@
 import SvelteNativeCore
 import UIKit
 
-/// Drives the real UIKit controls for the shared SelfTestScript (core).
+/// Drives the real UIKit controls for the shared self-test (js/src/selftest.ts).
 final class UIKitTestDriver: SelfTestDriver {
 	private let window: UIWindow
 	private let tree: UIKitTree

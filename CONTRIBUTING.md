@@ -13,7 +13,7 @@ the README's "Possible next steps" is the fastest way to help. Two asks:
 
 ## Before you open a pull request
 
-1. Run both self-tests. They drive the real controls and fail if a check fails:
+1. Run the self-tests. They drive the real controls and fail if a check fails:
    ```sh
    ./run.sh --self-test /tmp/check-mac
    ios/run.sh --self-test /tmp/check-ios
@@ -23,8 +23,8 @@ the README's "Possible next steps" is the fastest way to help. Two asks:
 2. Run `pnpm check` in `js/` (0 errors).
 3. A new element needs all of these: its tag in `js/src/renderer.ts`, its types in `js/src/elements.d.ts`,
    a view in `AppKitTree.swift`, `UIKitTree.swift` **and** `AndroidTree.kt`, a row in the README's
-   element table, and a self-test step in `SelfTestScript.swift` and its Kotlin copy (`SelfTest.kt`),
-   with every driver.
+   element table, and a self-test step in `js/src/selftest.ts`. If the step needs a new driver command,
+   add it to `SelfTestScript.swift` (with `AppKitTestDriver` and `UIKitTestDriver`) and to `SelfTest.kt`.
 
 ## Scope
 

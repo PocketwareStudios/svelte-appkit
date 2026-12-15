@@ -18,109 +18,52 @@ import android.widget.TextView
 import java.io.File
 
 /**
- * Clicks through js/src/App.svelte, checking the native view tree after each step, and writes
- * `<step>.png` and `tree.txt` (ending in PASS or FAIL) to `dir`.
- *
- * A Kotlin port of SvelteNativeCore/SelfTestScript.swift: same steps, same checks. Keep them in
- * step until the script moves to JS, shared by every platform.
+ * Runs the shared self-test (js/src/selftest.ts) with the real Android controls: answers its
+ * `__native.test(command, arg)` calls, writes `<step>.png` and `tree.txt` (ending in PASS or FAIL)
+ * to `dir`, then closes the app. The Android counterpart of AppKitTestDriver / UIKitTestDriver.
  */
-class SelfTest(private val activity: Activity, private val tree: AndroidTree, private val dir: File) {
+class SelfTest(
+    private val activity: Activity,
+    private val tree: AndroidTree,
+    private val runtime: JSRuntime,
+    private val dir: File,
+) {
     private val handler = Handler(Looper.getMainLooper())
-    private val failures = mutableListOf<String>()
-    private val log = StringBuilder()
     private val window: View get() = activity.window.decorView
     private val density get() = activity.resources.displayMetrics.density
 
     fun run() {
         dir.mkdirs()
         dir.listFiles()?.forEach { it.delete() }
-        val steps: List<Pair<String, () -> Unit>> = listOf(
-            "1-initial" to {},
-            "2-plus-twice" to { click("+"); click("+") },
-            "3-two-todos" to {
-                ok(type("Buy milk"), "type"); click("Add")
-                ok(type("Call the choir"), "type"); ok(submit(), "submit")
-            },
-            "4-removed-first" to { click("Remove") },
-            "5-minus-three" to { click("−"); click("−"); click("−") },
-            "6-twenty-more" to { click("Add 20") },
-            "7-scrolled-to-end" to { ok(scrollToEnd(), "no scroll view") },
-            "8-counter-hidden" to { ok(flipToggle(), "no toggle") },
-            "9-counter-shown" to { ok(flipToggle(), "no toggle") },
-            "10-slider-dragged" to { ok(slide(21.6, release = false), "no slider") },
-            "11-slider-released" to { ok(slide(null, release = true), "no slider") },
-        )
-        var delay = 1000L
-        for ((name, action) in steps) {
-            handler.postDelayed({
-                action()
-                // Let the renderer's flush and the layout pass run before capturing.
-                handler.postDelayed({ capture(name) }, 300)
-            }, delay)
-            delay += 700
+        runtime.startSelfTest(::handle)
+    }
+
+    private fun handle(command: String, arg: Any?): Any? {
+        val text = arg?.toString() ?: ""
+        return when (command) {
+            "click" -> clickButton(text)
+            "type" -> type(text)
+            "submit" -> submit()
+            "inputValue" -> field()?.text?.toString()
+            "tree" -> tree.describe()
+            "visible" -> isFullyVisible(text)
+            "scrollToEnd" -> scrollToEnd()
+            "flipToggle" -> flipToggle()
+            "slide" -> slide((arg as? Number)?.toDouble(), release = false)
+            "release" -> slide(null, release = true)
+            "scrollMetrics" -> scrollView()?.let {
+                "{\"visible\":${it.height / density},\"content\":${it.column.height / density}}"
+            } ?: ""
+            "snapshot" -> { snapshot(File(dir, "$text.png")); true }
+            "finish" -> {
+                File(dir, "tree.txt").writeText(text)
+                Log.i("SvelteNative", "self-test " + text.trimEnd().lines().takeLastWhile { !it.startsWith("──") }.joinToString(" "))
+                // Leave the JS call first, then close.
+                handler.post { activity.finishAndRemoveTask() }
+                true
+            }
+            else -> { Log.w("SvelteNative", "self-test: unknown command $command"); null }
         }
-        handler.postDelayed({ finish() }, delay + 300)
-    }
-
-    private fun ok(success: Boolean, message: String) {
-        if (!success) failures += message
-    }
-
-    private fun click(title: String) = ok(clickButton(title), "no button \"$title\"")
-
-    private fun capture(step: String) {
-        val tree = tree.describe()
-        log.append("── $step\n$tree")
-        fun expect(fragment: String) = ok(tree.contains(fragment), "$step: missing $fragment")
-        fun absent(fragment: String) = ok(!tree.contains(fragment), "$step: unexpected $fragment")
-        when (step) {
-            "1-initial" -> {
-                expect("\"Count: 0\""); expect("\"Nothing to do.\""); absent("Positive")
-                expect("<img> "); expect("loaded 64×64"); expect("· logo 64×64\"")
-                expect("<toggle> "); expect("] checked")
-                expect("<slider> "); expect("] value 15"); expect("\"Text size 15\"")
-            }
-            "2-plus-twice" -> { expect("\"Count: 2\""); expect("\"Positive\"") }
-            "3-two-todos" -> {
-                expect("\"Buy milk\""); expect("\"Call the choir\""); absent("Nothing to do.")
-                expect("\"2 to-do(s)")
-                ok(field()?.text?.toString() == "", "$step: input not cleared")
-            }
-            "4-removed-first" -> { absent("\"Buy milk\""); expect("\"Call the choir\""); expect("\"1 to-do(s)") }
-            "5-minus-three" -> { expect("\"Count: -1\""); expect("\"Negative\"") }
-            "6-twenty-more" -> {
-                expect("\"Item 20\""); expect("\"21 to-do(s)")
-                val scroll = scrollView()
-                if (scroll != null) {
-                    val visible = scroll.height / density
-                    val content = scroll.column.height / density
-                    ok(content > visible + 1, "$step: list doesn't overflow its scroll view ($visible, $content)")
-                    ok(visible > 40, "$step: scroll view has no room ($visible)")
-                } else {
-                    ok(false, "$step: no scroll view")
-                }
-                ok(isFullyVisible("21 to-do(s)"), "$step: footer pushed off screen")
-                ok(isFullyVisible("Call the choir"), "$step: first item hidden")
-                ok(!isFullyVisible("Item 20"), "$step: last item visible before scrolling")
-            }
-            "7-scrolled-to-end" -> {
-                ok(isFullyVisible("Item 20"), "$step: last item not visible after scrolling")
-                ok(!isFullyVisible("Call the choir"), "$step: first item still visible after scrolling")
-                ok(isFullyVisible("21 to-do(s)"), "$step: footer pushed off screen")
-            }
-            "8-counter-hidden" -> { expect("] unchecked"); absent("Count:"); absent("\"Negative\"") }
-            "9-counter-shown" -> { expect("] checked"); expect("\"Count: -1\""); expect("\"Negative\"") }
-            "10-slider-dragged" -> { expect("] value 22"); expect("\"Text size 22 …\"") }
-            "11-slider-released" -> { expect("] value 22"); expect("\"Text size 22\"") }
-        }
-        snapshot(File(dir, "$step.png"))
-    }
-
-    private fun finish() {
-        log.append(if (failures.isEmpty()) "\nPASS\n" else "\nFAIL\n" + failures.joinToString("\n") { "- $it" } + "\n")
-        File(dir, "tree.txt").writeText(log.toString())
-        Log.i("SvelteNative", if (failures.isEmpty()) "self-test PASS" else "self-test FAIL: $failures")
-        activity.finishAndRemoveTask()
     }
 
     // MARK: the driver: the real Android controls, through their own listeners

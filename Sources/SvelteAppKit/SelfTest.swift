@@ -1,7 +1,7 @@
 import AppKit
 import SvelteNativeCore
 
-/// `--self-test <dir>` on macOS: drives the real AppKit controls for SelfTestScript (core).
+/// `--self-test <dir>` on macOS: drives the real AppKit controls for the shared self-test (js/src/selftest.ts).
 final class AppKitTestDriver: SelfTestDriver {
 	private let window: NSWindow
 	private let tree: AppKitTree

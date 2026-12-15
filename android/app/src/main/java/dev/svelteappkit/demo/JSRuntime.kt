@@ -56,6 +56,19 @@ class JSRuntime(private val tree: AndroidTree) {
 
     fun evaluate(script: String, name: String) = call(script, name)
 
+    /** Installs `__native.test(command, arg)` (answered by [driver]) and starts js/src/selftest.ts. */
+    fun startSelfTest(driver: (String, Any?) -> Any?) {
+        context.globalObject.setProperty("__nativeTest", JSCallFunction { args ->
+            try {
+                driver(args[0] as String, args.getOrNull(1))
+            } catch (e: Exception) {
+                Log.e(TAG, "self-test command ${args[0]} failed", e)
+                null
+            }
+        })
+        call("__native.test = (command, arg) => __nativeTest(command, arg); __runSelfTest();")
+    }
+
     /** `__dispatch(id, type, payload)`: an event from a native view. */
     fun dispatch(id: Int, type: String, payload: Map<String, Any?> = emptyMap()) {
         call("__dispatch($id, ${JSONObject.quote(type)}, ${JSONObject(payload)})")

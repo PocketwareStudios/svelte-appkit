@@ -49,7 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 		if let i = args.firstIndex(of: "--self-test"), i + 1 < args.count {
 			let driver = AppKitTestDriver(window: window, tree: tree)
 			testDriver = driver
-			SelfTestScript(driver: driver, dir: URL(fileURLWithPath: args[i + 1])).run()
+			SelfTestScript(driver: driver, dir: URL(fileURLWithPath: args[i + 1]), runtime: runtime).run()
 		}
 	}
 

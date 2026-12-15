@@ -25,9 +25,11 @@ export type Op =
 	| ['release', number];
 
 declare global {
-	// Installed by the Swift host (JSRuntime.swift).
-	var __native: { apply(ops: Op[]): void } | undefined;
-	// Called by the Swift host when a native view fires an event.
+	// Installed by the host (JSRuntime.swift, JSRuntime.kt).
+	var __native:
+		| { apply(ops: Op[]): void; /** Self-test driver (js/src/selftest.ts). */ test?(command: string, arg: string | number): unknown }
+		| undefined;
+	// Called by the host when a native view fires an event.
 	var __dispatch: (id: number, type: string, payload?: Record<string, unknown>) => void;
 }
 
