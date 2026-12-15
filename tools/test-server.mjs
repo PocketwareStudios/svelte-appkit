@@ -4,6 +4,7 @@
 //   GET  /hello  → {"hello":"world"} with an `X-Test: yes` header
 //   POST /echo   → {"method","body","contentType","auth"}: what the request carried
 //   GET  /status/<n> → an empty response with status n
+//   GET  /last-close → {"code":1000} the close code the last /ws client sent ("none" if it left without one)
 //   WS   /ws     → answers each text message with "echo: <message>", and closes with 4000 "bye"
 //                  when it receives "bye"
 //
@@ -23,6 +24,7 @@ const server = createServer((req, res) => {
 			res.end(JSON.stringify(value));
 		};
 		const status = req.url.match(/^\/status\/(\d{3})$/);
+		if (req.method === 'GET' && req.url === '/last-close') return json(200, { code: lastClose });
 		if (req.method === 'GET' && req.url === '/hello') return json(200, { hello: 'world' }, { 'X-Test': 'yes' });
 		if (req.method === 'POST' && req.url === '/echo') {
 			return json(200, {
@@ -38,6 +40,8 @@ const server = createServer((req, res) => {
 });
 
 // ── WebSocket (RFC 6455: text frames, ping, close; that's all the self-test needs) ──
+
+let lastClose = null;
 
 server.on('upgrade', (req, socket) => {
 	if (req.url !== '/ws') return socket.end('HTTP/1.1 404 Not Found\r\n\r\n');
@@ -66,6 +70,10 @@ server.on('upgrade', (req, socket) => {
 	};
 
 	let buffer = Buffer.alloc(0);
+	let closeFrame = false;
+	socket.on('end', () => {
+		if (!closeFrame) lastClose = 'none';
+	});
 	socket.on('data', (chunk) => {
 		buffer = Buffer.concat([buffer, chunk]);
 		for (;;) {
@@ -96,6 +104,8 @@ server.on('upgrade', (req, socket) => {
 				send(0x1, Buffer.from(`echo: ${text}`));
 			} else if (opcode === 0x8) {
 				// Echo the client's close frame, as the protocol asks.
+				closeFrame = true;
+				lastClose = payload.length >= 2 ? payload.readUInt16BE(0) : 1005;
 				send(0x8, payload);
 				return socket.end();
 			} else if (opcode === 0x9) {

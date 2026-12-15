@@ -217,6 +217,8 @@ async function networkStep(server: string | undefined) {
 	const ws2 = new WebSocket(wsURL);
 	const closed = await socketEvents(ws2, () => ws2.close(1000, 'done'), () => {});
 	check(closed[0] === 'open' && closed.at(-1)?.startsWith('close 1000'), `WebSocket client close (${closed.join(' | ')})`);
+	const sentClose = ((await (await fetch(`${server}/last-close`)).json()) as { code: number | string }).code;
+	check(sentClose === 1000, `WebSocket client sends its close frame (server got ${sentClose})`);
 	return lines;
 }
 
