@@ -20,6 +20,7 @@
 	"exports": {
 		".": "./src/index.ts",
 		"./renderer": "./src/renderer.ts",
+		"./server": "./src/server.ts",
 		"./elements": {
 			"types": "./src/elements.d.ts"
 		},

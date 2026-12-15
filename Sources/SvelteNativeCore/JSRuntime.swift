@@ -4,7 +4,8 @@ import QuartzCore
 
 /// Runs the Svelte bundle in JavaScriptCore (macOS and iOS alike) and gives it what a browser would: console, timers,
 /// queueMicrotask, performance.now — plus the bridge to the native views (`__native.apply`) and the
-/// primitives behind fetch, WebSocket and localStorage (WebHost).
+/// primitives behind fetch, WebSocket and localStorage (WebHost) and the opt-in WebSocket server
+/// (ServerHost).
 ///
 /// Everything runs on the main thread. JavaScriptCore drains its microtask queue whenever a call
 /// from Swift into JS returns, so Svelte's effects (and the renderer's batch) flush right after
@@ -15,6 +16,7 @@ public final class JSRuntime {
 	private var timers: [Int: Timer] = [:]
 	private var nextTimerId = 1
 	private var web: WebHost!
+	private var server: ServerHost!
 
 	public init(tree: NativeTree) {
 		self.tree = tree
@@ -26,6 +28,7 @@ public final class JSRuntime {
 			FileHandle.standardError.write("[js] \(message)\n\(stack)\n".data(using: .utf8)!)
 		}
 		web = WebHost(context: context)
+		server = ServerHost(context: context)
 		installConsole()
 		installTimers()
 		installBridge()
@@ -105,6 +108,7 @@ public final class JSRuntime {
 		let native = JSValue(newObjectIn: context)!
 		native.setObject(apply, forKeyedSubscript: "apply" as NSString)
 		web.install(on: native) // http, wsOpen/wsSend/wsClose, storage: see js/src/web.ts
+		server.install(on: native) // serverStart/serverSend/…: see svelte-appkit/server
 		context.setObject(native, forKeyedSubscript: "__native" as NSString)
 	}
 }

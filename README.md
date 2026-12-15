@@ -130,11 +130,33 @@ host.loadAsset("app.js") // copy dist/app.js to src/main/assets/
 **3. Copy the bundle** into the native app on each build: a resource on Apple platforms, an asset on Android.
 The demos do it in `run.sh`, `ios/project.yml` and `android/run.sh`.
 
+### A WebSocket server in the app (optional)
+
+`svelte-appkit/server` runs a WebSocket server on the device, so other devices on the same network can
+connect to the app: a local relay, a game host, a rehearsal room. Its API is a subset of the
+[`ws`](https://github.com/websockets/ws) package's server, so relay code written for Node with `ws`
+can run unchanged (alias `ws` to `svelte-appkit/server` in Vite).
+
+```ts
+import { WebSocketServer } from 'svelte-appkit/server';
+
+const wss = new WebSocketServer({ port: 3777, bonjour: { type: '_myapp._tcp', name: 'Rehearsal' } });
+wss.on('listening', () => console.log(wss.address())); // { port: 3777, addresses: ['192.168.2.1'] }
+wss.on('connection', (socket) => socket.on('message', (data) => socket.send(`echo: ${data}`)));
+```
+
+It runs on Network.framework on macOS and iOS (`SvelteNativeCore/ServerHost.swift`) and on
+[Java-WebSocket](https://github.com/TooTallNate/Java-WebSocket) with `NsdManager` for the
+Bonjour/DNS-SD advertisement on Android (`ServerHost.kt`). Text messages only. On iOS, an app that
+accepts connections from other devices needs `NSLocalNetworkUsageDescription` (and
+`NSBonjourServices` listing the type) in its Info.plist, and the server only runs while the app is in
+the foreground. A macOS app with App Sandbox needs the incoming-connections entitlement.
+
 ## Layout of the repo
 
 | Path                         | What                                                                                     |
 | ---------------------------- | ---------------------------------------------------------------------------------------- |
-| `packages/svelte-appkit/`    | The npm package: the custom renderer (`src/renderer.ts`), fetch/WebSocket/localStorage (`src/web.ts`), element types, `mount`, the Vite plugin (`vite.js`) |
+| `packages/svelte-appkit/`    | The npm package: the custom renderer (`src/renderer.ts`), fetch/WebSocket/localStorage (`src/web.ts`), the WebSocket server (`src/server.ts`), element types, `mount`, the Vite plugin (`vite.js`) |
 | `js/`                        | The demo app (`src/App.svelte`) and the self-test (`src/selftest.ts`)                    |
 | `Sources/SvelteNativeCore/`  | Shared Swift: JavaScriptCore runtime, the op protocol (`NativeTree`), networking, the self-test bridge |
 | `Sources/SvelteAppKit/`      | macOS library: `SvelteHost`, AppKit views (`AppKitTree.swift`), test driver              |
@@ -174,8 +196,9 @@ App.svelte ──► renderer.ts ──batch of ops──► NativeTree.swift �
   checks the native view tree after each step and saves a snapshot per step. It reaches the native side
   through one call, `__native.test(command, arg)`. Each platform answers it with a small driver that
   presses its real controls: `AppKitTestDriver`, `UIKitTestDriver` (through `SelfTestScript` in the
-  Swift core) and `SelfTest.kt`. A last step checks `fetch`, `WebSocket` and `localStorage` against
+  Swift core) and `SelfTest.kt`. A network step checks `fetch`, `WebSocket` and `localStorage` against
   `tools/test-server.mjs`, which the run scripts start (Android reaches it through `adb reverse`).
+  A last step starts a `WebSocketServer` and connects to it from the app's own `WebSocket`.
 - **Android** (`android/svelte-appkit/src/main/java/dev/svelteappkit/`): `JSRuntime.kt` runs the same bundle in QuickJS
   ([quickjs-wrapper](https://github.com/HarlonWang/quickjs-wrapper), prebuilt). Op batches and events
   cross the bridge as JSON, and the timers live in JS, with Kotlin scheduling the wake-ups.

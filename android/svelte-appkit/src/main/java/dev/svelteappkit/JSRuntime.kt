@@ -14,7 +14,8 @@ import org.json.JSONObject
 /**
  * Runs the Svelte bundle in QuickJS and gives it what a browser would: console, timers,
  * queueMicrotask, performance.now, plus the bridge to the native views (`__native.apply`) and the
- * primitives behind fetch, WebSocket and localStorage ([WebHost]).
+ * primitives behind fetch, WebSocket and localStorage ([WebHost]) and the opt-in WebSocket server
+ * ([ServerHost]).
  *
  * The Android counterpart of SvelteNativeCore/JSRuntime.swift. Everything runs on the main thread.
  * Only numbers and strings cross the bridge: op batches and event payloads travel as JSON, and
@@ -24,6 +25,7 @@ class JSRuntime(appContext: Context, private val tree: AndroidTree) {
     private val handler = Handler(Looper.getMainLooper())
     private val context: QuickJSContext
     private val web = WebHost(appContext) { call(it, "web.js") }
+    private val server = ServerHost(appContext) { call(it, "server.js") }
 
     init {
         QuickJSLoader.init()
@@ -62,6 +64,13 @@ class JSRuntime(appContext: Context, private val tree: AndroidTree) {
         global.setProperty("__nativeWsSend", JSCallFunction { a -> web.wsSend(a.int(0), a.str(1)); null })
         global.setProperty("__nativeWsClose", JSCallFunction { a -> web.wsClose(a.int(0), a.int(1), a.str(2)); null })
         global.setProperty("__nativeStorage", JSCallFunction { a -> web.storage(a.str(0), a.str(1), a.str(2)) })
+        // svelte-appkit/server (ServerHost)
+        global.setProperty("__nativeServerStart", JSCallFunction { a -> server.start(a.int(0), a.int(1), a.int(2), a.str(3), a.str(4)); null })
+        global.setProperty("__nativeServerStop", JSCallFunction { a -> server.stop(a.int(0)); null })
+        global.setProperty("__nativeServerSend", JSCallFunction { a -> server.send(a.int(0), a.str(1)); null })
+        global.setProperty("__nativeServerClose", JSCallFunction { a -> server.close(a.int(0), a.int(1), a.str(2)); null })
+        global.setProperty("__nativeServerPing", JSCallFunction { a -> server.ping(a.int(0)); null })
+        global.setProperty("__nativeServerTerminate", JSCallFunction { a -> server.terminate(a.int(0)); null })
         call(PRELUDE, "prelude.js")
     }
 
@@ -133,6 +142,8 @@ class JSRuntime(appContext: Context, private val tree: AndroidTree) {
               apply: (ops) => __nativeApply(JSON.stringify(ops)),
               http: __nativeHttp, wsOpen: __nativeWsOpen, wsSend: __nativeWsSend, wsClose: __nativeWsClose,
               storage: __nativeStorage,
+              serverStart: __nativeServerStart, serverStop: __nativeServerStop, serverSend: __nativeServerSend,
+              serverClose: __nativeServerClose, serverPing: __nativeServerPing, serverTerminate: __nativeServerTerminate,
             };
         """.trimIndent()
     }

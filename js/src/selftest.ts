@@ -14,6 +14,9 @@
 //
 // After the UI steps, a network step checks fetch, WebSocket and localStorage (js/src/web.ts)
 // against tools/test-server.mjs, whose address the host passes: `__runSelfTest({ server })`.
+// A server step then runs svelte-appkit/server's WebSocketServer and connects to it from the app.
+
+import { WebSocketServer, type ServerSocket } from 'svelte-appkit/server';
 
 type Command =
 	| 'click' | 'focus' | 'type' | 'submit' | 'inputValue' | 'tree' | 'snapshot' | 'visible' | 'scrollMetrics'
@@ -215,6 +218,99 @@ async function networkStep(server: string | undefined) {
 	return lines;
 }
 
+/** Resolves with what `emitter` emitted for `event` next, or 'timeout'. */
+function next<T = unknown[]>(emitter: { once(event: string, h: (...args: any[]) => void): unknown }, event: string) {
+	return new Promise<T | 'timeout'>((resolve) => {
+		const timer = setTimeout(() => resolve('timeout'), 5000);
+		emitter.once(event, (...args: unknown[]) => (clearTimeout(timer), resolve(args as T)));
+	});
+}
+
+async function serverStep() {
+	const lines: string[] = [];
+	const check = (success: unknown, message: string) => {
+		ok(success, `server: ${message}`);
+		lines.push(`${success ? 'ok  ' : 'FAIL'} ${message}`);
+	};
+
+	const wss = new WebSocketServer({ port: 0, maxPayload: 64 });
+	const listening = await next(wss, 'listening');
+	const address = wss.address();
+	check(listening !== 'timeout' && address && address.port > 0, `listens on a free port (${JSON.stringify(address)})`);
+	if (!address) return lines;
+	const url = `ws://127.0.0.1:${address.port}`;
+
+	// Echo, ping/pong, then the server closes with an app code.
+	const connected = next<[ServerSocket]>(wss, 'connection');
+	const ws = new WebSocket(url);
+	const accepted = await connected;
+	const socket = accepted === 'timeout' ? null : accepted[0];
+	check(socket?.remoteAddress === '127.0.0.1', `accepts a client (${socket?.remoteAddress})`);
+	if (!socket) return lines;
+	const seen: string[] = [];
+	socket.on('message', (data: string) => {
+		seen.push(data);
+		socket.send(`echo: ${data}`);
+	});
+	const client = socketEvents(ws, () => {}, (data) => {
+		if (data === 'echo: hi ✓') socket.close(4004, 'not a member');
+	});
+	await sleep(100); // the client's open event
+	const pong = next(socket, 'pong');
+	socket.ping();
+	check((await pong) !== 'timeout', 'ping gets a pong');
+	ws.send('hi ✓');
+	const got = await client;
+	check(seen.join() === 'hi ✓', `receives a message (${seen.join()})`);
+	check(got.join(' | ') === 'open | echo: hi ✓ | close 4004 not a member', `sends, closes with 4004 (${got.join(' | ')})`);
+	check(!wss.clients.has(socket) && socket.readyState === 3, 'forgets the closed client');
+
+	// The client closes.
+	const second = next<[ServerSocket]>(wss, 'connection');
+	const ws2 = new WebSocket(url);
+	const socket2 = await second;
+	if (socket2 !== 'timeout') {
+		const closed = next<[number, string]>(socket2[0], 'close');
+		await sleep(100);
+		ws2.close(1000, 'done');
+		const result = await closed;
+		check(result !== 'timeout' && result[0] === 1000 && result[1] === 'done', `sees the client close (${result})`);
+	} else check(false, 'second client never connected');
+
+	// Too big a message, then terminate, then stop.
+	const third = next<[ServerSocket]>(wss, 'connection');
+	const ws3 = new WebSocket(url);
+	const socket3 = await third;
+	if (socket3 !== 'timeout') {
+		const events = socketEvents(ws3, () => {}, () => {});
+		const closed = next<[number]>(socket3[0], 'close');
+		await sleep(100);
+		ws3.send('x'.repeat(200));
+		const result = await closed;
+		const seenByClient = await events;
+		check(result !== 'timeout' && wss.clients.size === 0, `drops a message over maxPayload (server ${result}, client ${seenByClient.at(-1)})`);
+	} else check(false, 'third client never connected');
+
+	const fourth = next<[ServerSocket]>(wss, 'connection');
+	const ws4 = new WebSocket(url);
+	const socket4 = await fourth;
+	if (socket4 !== 'timeout') {
+		const events = socketEvents(ws4, () => {}, () => {});
+		await sleep(100);
+		const stopped = next(wss, 'close');
+		wss.close();
+		check((await stopped) !== 'timeout' && wss.address() === null, 'stops');
+		const end = (await events).at(-1) ?? '';
+		check(end === 'close 1001 server stopped', `stopping closes its clients (${end})`);
+	} else check(false, 'fourth client never connected');
+
+	const again = new WebSocketServer({ port: address.port });
+	const relistened = await next(again, 'listening');
+	again.close();
+	check(relistened !== 'timeout', 'listens again on the port it freed');
+	return lines;
+}
+
 globalThis.__runSelfTest = async (options = {}) => {
 	try {
 		await sleep(1000); // the first frame, and the logo's decode
@@ -231,6 +327,11 @@ globalThis.__runSelfTest = async (options = {}) => {
 		log += `── network (${options.server ?? 'no server'})\n${(await networkStep(options.server)).join('\n')}\n`;
 	} catch (error) {
 		failures.push(`network step crashed: ${error}`);
+	}
+	try {
+		log += `── server\n${(await serverStep()).join('\n')}\n`;
+	} catch (error) {
+		failures.push(`server step crashed: ${error}`);
 	}
 	log += failures.length ? `\nFAIL\n${failures.map((f) => `- ${f}`).join('\n')}\n` : '\nPASS\n';
 	test('finish', log);
