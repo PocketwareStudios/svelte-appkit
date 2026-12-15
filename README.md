@@ -78,11 +78,12 @@ Tested on macOS 27 / Apple Silicon, the iOS 27.2 simulator and an Android 17 (AP
 
 | Path                         | What                                                                                     |
 | ---------------------------- | ---------------------------------------------------------------------------------------- |
-| `js/`                        | The Svelte app (`src/App.svelte`), the custom renderer (`src/renderer.ts`) and the self-test (`src/selftest.ts`) |
+| `js/`                        | The Svelte app (`src/App.svelte`), the custom renderer (`src/renderer.ts`), fetch/WebSocket/localStorage (`src/web.ts`) and the self-test (`src/selftest.ts`) |
 | `Sources/SvelteNativeCore/`  | Shared Swift: JavaScriptCore runtime, the op protocol (`NativeTree`), the self-test bridge |
 | `Sources/SvelteAppKit/`      | macOS app: AppKit views (`AppKitTree.swift`), window, test driver                        |
 | `ios/`                       | iOS app: UIKit views (`Sources/UIKitTree.swift`), scene, test driver; `project.yml` for XcodeGen |
-| `android/`                   | Android app (Kotlin): QuickJS runtime (`JSRuntime.kt`), Android views (`AndroidTree.kt`), self-test |
+| `android/`                   | Android app (Kotlin): QuickJS runtime (`JSRuntime.kt`), Android views (`AndroidTree.kt`), networking (`WebHost.kt`), self-test |
+| `tools/test-server.mjs`      | HTTP + WebSocket server for the self-test's network step (no dependencies)               |
 
 To run on a real iPhone: `cd ios && xcodegen generate`, open `SvelteUIKit.xcodeproj`, pick your team under
 Signing, change the bundle identifier (`dev.svelte-appkit.demo`) to one of yours, and run.
@@ -102,13 +103,19 @@ App.svelte ──► js/src/renderer.ts ──batch of ops──► NativeTree.s
 - **`Sources/SvelteNativeCore/JSRuntime.swift`** creates the `JSContext` and installs the browser-like globals
   Svelte needs: `console`, `setTimeout`/`setInterval`, `queueMicrotask`, `performance.now`. JavaScriptCore
   drains its microtasks whenever a call from Swift returns, so Svelte's effects run right after each event or timer.
+- **`js/src/web.ts`** gives the app `fetch` (with `Headers` and `Response`), `WebSocket` and `localStorage`.
+  Neither JavaScriptCore nor QuickJS has them, so each host provides a few string-only primitives
+  (`__native.http`, `wsOpen`/`wsSend`/`wsClose`, `storage`) and calls back `__httpDone` and `__wsEvent`.
+  The browser-like part is written once in JS. The hosts use `URLSession` and `UserDefaults`
+  (`SvelteNativeCore/WebHost.swift`), and OkHttp and `SharedPreferences` (`WebHost.kt`).
 - **`NativeTree`** (`Sources/SvelteNativeCore/NativeOps.swift`) is what each platform implements: `create`,
   `setAttribute`, `setText`, `setChildren`, `release`. `AppKitTree` and `UIKitTree` map node ids to views.
 - **`js/src/selftest.ts`** is the self-test, shared by every platform: it clicks through the demo,
   checks the native view tree after each step and saves a snapshot per step. It reaches the native side
   through one call, `__native.test(command, arg)`. Each platform answers it with a small driver that
   presses its real controls: `AppKitTestDriver`, `UIKitTestDriver` (through `SelfTestScript` in the
-  Swift core) and `SelfTest.kt`.
+  Swift core) and `SelfTest.kt`. A last step checks `fetch`, `WebSocket` and `localStorage` against
+  `tools/test-server.mjs`, which the run scripts start (Android reaches it through `adb reverse`).
 - **Android** (`android/app/src/main/java/.../`): `JSRuntime.kt` runs the same bundle in QuickJS
   ([quickjs-wrapper](https://github.com/HarlonWang/quickjs-wrapper), prebuilt). Op batches and events
   cross the bridge as JSON, and the timers live in JS, with Kotlin scheduling the wake-ups.
@@ -143,8 +150,10 @@ inside it, gives the list all the remaining height. Bare text inside a `box` bec
 - Not allowed by Svelte with a custom renderer: `bind:` on elements (use `value` + `oninput`),
   transitions and animations, `{@html}`, `<svelte:window>`/`<svelte:head>`, and the legacy `on:` directive.
 - No hot reload, no horizontal scrolling, lists are not virtualized, no accessibility work yet.
-  There's also no `fetch`, `WebSocket` or `localStorage` in the JS context: JavaScriptCore has none of
-  them, so they'd be bridged from Swift like the timers.
+- `fetch` and `WebSocket` carry text only (UTF-8): no `Blob`, `ArrayBuffer`, `FormData` or binary
+  messages, and no `AbortController`. Enough for a JSON API and a chat socket. Plain `http://` and
+  `ws://` are allowed only to local addresses (iOS: `NSAllowsLocalNetworking`; Android:
+  `res/xml/network_security_config.xml` for 127.0.0.1, localhost and the emulator's 10.0.2.2).
 - Images are cached in memory by `src` (`SvelteNativeCore/ImageLoader.swift`), with no disk cache. Plain
   `http://` URLs are blocked by iOS's App Transport Security unless the app's Info.plist allows them.
 - iOS: multi-line labels sometimes wrap before the full width (UIKit sizes them in two passes).
@@ -158,7 +167,7 @@ inside it, gives the list all the remaining height. Bare text inside a `box` bec
 ## Possible next steps
 
 1. Horizontal `scroll`, bundled image assets (today: data/http/file URLs), a `select` (`NSPopUpButton` / `UIMenu`).
-2. `fetch` and `WebSocket` bridged to `URLSession`, and `localStorage` bridged to `UserDefaults`.
+2. Binary bodies for `fetch` (`arrayBuffer()`, uploads) and `AbortController`.
 3. Hot reload: watch `js/dist/app.js`, then re-create the `JSContext` and root view.
 4. Windows: WinUI 3 in C#, with a JavaScript engine such as Jint or ClearScript.
 

@@ -8,4 +8,15 @@ cd "$(dirname "$0")"
 mkdir -p Sources/SvelteAppKit/Resources
 cp js/dist/app.js Sources/SvelteAppKit/Resources/app.js
 swift build -q
-exec "$(swift build --show-bin-path)/SvelteAppKit" "$@"
+BIN="$(swift build --show-bin-path)/SvelteAppKit"
+if [ "$1" = "--self-test" ]; then
+	# The network step talks to tools/test-server.mjs.
+	PORT="${SELFTEST_PORT:-8787}"
+	node tools/test-server.mjs "$PORT" >/dev/null &
+	SERVER=$!
+	trap 'kill $SERVER 2>/dev/null' EXIT
+	sleep 0.5
+	SELFTEST_SERVER="http://127.0.0.1:$PORT" "$BIN" "$@"
+else
+	exec "$BIN" "$@"
+fi

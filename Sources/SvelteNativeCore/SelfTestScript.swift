@@ -37,7 +37,8 @@ public func formatSliderValue(_ value: Double) -> String {
 /// Runs the shared self-test (js/src/selftest.ts) against a platform's driver: installs
 /// `__native.test(command, arg)`, which maps each command to the driver, then calls `__runSelfTest()`.
 /// The script writes `<step>.png` through `snapshot` and ends with `finish`, which writes `tree.txt`
-/// to `dir`, prints it and exits (0 when every check passed).
+/// to `dir`, prints it and exits (0 when every check passed). SELFTEST_SERVER in the environment is
+/// the address of tools/test-server.mjs for the network step.
 public final class SelfTestScript {
 	private let driver: SelfTestDriver
 	private let dir: URL
@@ -57,7 +58,10 @@ public final class SelfTestScript {
 		}
 		let context = runtime.context
 		context.objectForKeyedSubscript("__native")?.setObject(test, forKeyedSubscript: "test" as NSString)
-		context.objectForKeyedSubscript("__runSelfTest")?.call(withArguments: [])
+		// The network step's server (tools/test-server.mjs), started by the run scripts.
+		var options: [String: Any] = [:]
+		if let server = ProcessInfo.processInfo.environment["SELFTEST_SERVER"] { options["server"] = server }
+		context.objectForKeyedSubscript("__runSelfTest")?.call(withArguments: [options])
 	}
 
 	private func handle(_ command: String, _ arg: JSValue) -> Any? {

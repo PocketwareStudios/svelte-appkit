@@ -27,8 +27,14 @@ if [ "$1" = "--self-test" ]; then
 	mkdir -p "$2"
 	DIR="$(cd "$2" && pwd)"
 	rm -f "$DIR/tree.txt"
+	# The network step talks to tools/test-server.mjs; the simulator shares the Mac's network.
+	PORT="${SELFTEST_PORT:-8787}"
+	node ../tools/test-server.mjs "$PORT" >/dev/null &
+	SERVER=$!
+	trap 'kill $SERVER 2>/dev/null' EXIT
+	sleep 0.5
 	# The simulator runs the app as a local process, so it can write straight into $DIR.
-	SIMCTL_CHILD_SELFTEST_DIR="$DIR" xcrun simctl launch --console-pty --terminate-running-process "$DEVICE" "$BUNDLE_ID"
+	SIMCTL_CHILD_SELFTEST_DIR="$DIR" SIMCTL_CHILD_SELFTEST_SERVER="http://127.0.0.1:$PORT" xcrun simctl launch --console-pty --terminate-running-process "$DEVICE" "$BUNDLE_ID"
 	tail -1 "$DIR/tree.txt" | grep -q PASS
 else
 	open -a Simulator

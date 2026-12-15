@@ -28,4 +28,6 @@ kotlin {
 dependencies {
     // QuickJS with prebuilt native libraries: https://github.com/HarlonWang/quickjs-wrapper
     implementation("wang.harlon.quickjs:wrapper-android:3.2.0")
+    // fetch and WebSocket (WebHost.kt)
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }

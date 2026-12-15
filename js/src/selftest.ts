@@ -10,13 +10,16 @@
 //   visible(text) → is a label containing text entirely on screen, not clipped by a scroll view?
 //   scrollMetrics() → '{"visible":…,"content":…}' | ''   (the first scroll, in points/dp)
 //   snapshot(name) → saves <name>.png         finish(log) → writes tree.txt and ends the test run
+//
+// After the UI steps, a network step checks fetch, WebSocket and localStorage (js/src/web.ts)
+// against tools/test-server.mjs, whose address the host passes: `__runSelfTest({ server })`.
 
 type Command =
 	| 'click' | 'type' | 'submit' | 'inputValue' | 'tree' | 'snapshot' | 'visible' | 'scrollMetrics'
 	| 'scrollToEnd' | 'flipToggle' | 'slide' | 'release' | 'finish';
 
 declare global {
-	var __runSelfTest: () => void;
+	var __runSelfTest: (options?: { server?: string }) => void;
 }
 
 /** Time for the renderer's flush and the native layout pass before checking. */
@@ -129,7 +132,79 @@ function capture(name: string, check: (c: Check) => void) {
 	test('snapshot', name);
 }
 
-globalThis.__runSelfTest = async () => {
+/** Waits for `events` to settle on a socket: resolves with what happened, in order. */
+function socketEvents(ws: WebSocket, onOpen: () => void, onMessage: (data: string, count: number) => void) {
+	return new Promise<string[]>((resolve) => {
+		const got: string[] = [];
+		const timer = setTimeout(() => resolve([...got, 'timeout']), 5000);
+		ws.onopen = () => (got.push('open'), onOpen());
+		ws.onmessage = (e) => (got.push(String(e.data)), onMessage(String(e.data), got.length));
+		ws.onerror = () => got.push('error');
+		ws.onclose = (e) => {
+			got.push(`close ${e.code}${e.reason ? ` ${e.reason}` : ''}`);
+			clearTimeout(timer);
+			resolve(got);
+		};
+	});
+}
+
+async function networkStep(server: string | undefined) {
+	const lines: string[] = [];
+	const check = (success: unknown, message: string) => {
+		ok(success, `network: ${message}`);
+		lines.push(`${success ? 'ok  ' : 'FAIL'} ${message}`);
+	};
+
+	const value = `v${Date.now()}`;
+	localStorage.setItem('selftest', value);
+	check(localStorage.getItem('selftest') === value, 'localStorage keeps a value');
+	const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
+	check(keys.includes('selftest'), `localStorage lists its keys (${keys.join(', ')})`);
+	localStorage.removeItem('selftest');
+	check(localStorage.getItem('selftest') === null, 'localStorage removes a value');
+
+	if (!server) {
+		check(false, 'no test server: the host passes none (see tools/test-server.mjs)');
+		return lines;
+	}
+
+	const hello = await fetch(`${server}/hello`);
+	check(hello.ok && hello.status === 200, `GET status (${hello.status})`);
+	check(hello.headers.get('x-test') === 'yes', `response headers (x-test: ${hello.headers.get('x-test')})`);
+	check((await hello.json()).hello === 'world', 'JSON body');
+
+	const sent = JSON.stringify({ text: 'Café ✓' });
+	const echo = await fetch(`${server}/echo`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json', Authorization: 'Bearer t0k' },
+		body: sent
+	});
+	const echoed = (await echo.json()) as { method: string; body: string; contentType: string; auth: string };
+	check(echoed.method === 'POST' && echoed.body === sent, `POST body, UTF-8 (${echoed.body})`);
+	check(echoed.contentType === 'application/json' && echoed.auth === 'Bearer t0k', 'request headers');
+
+	const missing = await fetch(`${server}/status/404`);
+	check(!missing.ok && missing.status === 404, `404 resolves with ok false (${missing.status})`);
+
+	try {
+		await fetch('http://127.0.0.1:1/');
+		check(false, 'unreachable host should reject');
+	} catch (error) {
+		check(error instanceof TypeError, `unreachable host rejects with a TypeError`);
+	}
+
+	const wsURL = `${server.replace(/^http/, 'ws')}/ws`;
+	const ws = new WebSocket(wsURL);
+	const served = await socketEvents(ws, () => ws.send('hi ✓'), (_, count) => count === 2 && ws.send('bye'));
+	check(served.join(' | ') === 'open | echo: hi ✓ | close 4000 bye', `WebSocket echo, server closes (${served.join(' | ')})`);
+
+	const ws2 = new WebSocket(wsURL);
+	const closed = await socketEvents(ws2, () => ws2.close(1000, 'done'), () => {});
+	check(closed[0] === 'open' && closed.at(-1)?.startsWith('close 1000'), `WebSocket client close (${closed.join(' | ')})`);
+	return lines;
+}
+
+globalThis.__runSelfTest = async (options = {}) => {
 	try {
 		await sleep(1000); // the first frame, and the logo's decode
 		for (const [name, action, check] of steps) {
@@ -140,6 +215,11 @@ globalThis.__runSelfTest = async () => {
 		}
 	} catch (error) {
 		failures.push(`self-test crashed: ${error}`);
+	}
+	try {
+		log += `── network (${options.server ?? 'no server'})\n${(await networkStep(options.server)).join('\n')}\n`;
+	} catch (error) {
+		failures.push(`network step crashed: ${error}`);
 	}
 	log += failures.length ? `\nFAIL\n${failures.map((f) => `- ${f}`).join('\n')}\n` : '\nPASS\n';
 	test('finish', log);

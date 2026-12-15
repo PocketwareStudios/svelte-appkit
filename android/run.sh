@@ -32,7 +32,13 @@ if [ "$1" = "--self-test" ]; then
 	# Installing an update relaunches a running app without our extra: stop it, then start the test.
 	sleep 2
 	"$ADB" shell am force-stop $PKG
-	"$ADB" shell am start -W -n $PKG/.MainActivity --ez selftest true >/dev/null
+	# The network step talks to tools/test-server.mjs on this machine, reached through adb reverse.
+	PORT="${SELFTEST_PORT:-8787}"
+	node ../tools/test-server.mjs "$PORT" >/dev/null &
+	SERVER=$!
+	trap 'kill $SERVER 2>/dev/null' EXIT
+	"$ADB" reverse tcp:$PORT tcp:$PORT >/dev/null
+	"$ADB" shell am start -W -n $PKG/.MainActivity --ez selftest true --es server "http://127.0.0.1:$PORT" >/dev/null
 	# Wait for the app to write its verdict (the last line of tree.txt).
 	for _ in $(seq 60); do
 		"$ADB" shell run-as $PKG ls files/selftest 2>/dev/null | grep -q tree.txt && break

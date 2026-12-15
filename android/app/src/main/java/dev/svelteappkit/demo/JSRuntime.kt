@@ -4,6 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import android.content.Context
 import com.whl.quickjs.android.QuickJSLoader
 import com.whl.quickjs.wrapper.JSCallFunction
 import com.whl.quickjs.wrapper.QuickJSContext
@@ -12,15 +13,17 @@ import org.json.JSONObject
 
 /**
  * Runs the Svelte bundle in QuickJS and gives it what a browser would: console, timers,
- * queueMicrotask, performance.now, plus the bridge to the native views (`__native.apply`).
+ * queueMicrotask, performance.now, plus the bridge to the native views (`__native.apply`) and the
+ * primitives behind fetch, WebSocket and localStorage ([WebHost]).
  *
  * The Android counterpart of SvelteNativeCore/JSRuntime.swift. Everything runs on the main thread.
  * Only numbers and strings cross the bridge: op batches and event payloads travel as JSON, and
  * the timers live in JS (Kotlin only schedules a wake-up).
  */
-class JSRuntime(private val tree: AndroidTree) {
+class JSRuntime(appContext: Context, private val tree: AndroidTree) {
     private val handler = Handler(Looper.getMainLooper())
     private val context: QuickJSContext
+    private val web = WebHost(appContext) { call(it, "web.js") }
 
     init {
         QuickJSLoader.init()
@@ -51,13 +54,24 @@ class JSRuntime(private val tree: AndroidTree) {
             }
             null
         })
+        // js/src/web.ts: numbers arrive as Integer or Double, hence the `Number` casts.
+        fun Array<Any?>.str(i: Int) = getOrNull(i)?.toString() ?: ""
+        fun Array<Any?>.int(i: Int) = (getOrNull(i) as? Number)?.toInt() ?: 0
+        global.setProperty("__nativeHttp", JSCallFunction { a -> web.http(a.int(0), a.str(1), a.str(2), a.str(3), a.str(4)); null })
+        global.setProperty("__nativeWsOpen", JSCallFunction { a -> web.wsOpen(a.int(0), a.str(1), a.str(2)); null })
+        global.setProperty("__nativeWsSend", JSCallFunction { a -> web.wsSend(a.int(0), a.str(1)); null })
+        global.setProperty("__nativeWsClose", JSCallFunction { a -> web.wsClose(a.int(0), a.int(1), a.str(2)); null })
+        global.setProperty("__nativeStorage", JSCallFunction { a -> web.storage(a.str(0), a.str(1), a.str(2)) })
         call(PRELUDE, "prelude.js")
     }
 
     fun evaluate(script: String, name: String) = call(script, name)
 
-    /** Installs `__native.test(command, arg)` (answered by [driver]) and starts js/src/selftest.ts. */
-    fun startSelfTest(driver: (String, Any?) -> Any?) {
+    /**
+     * Installs `__native.test(command, arg)` (answered by [driver]) and starts js/src/selftest.ts;
+     * [server] is tools/test-server.mjs's address, for its network step.
+     */
+    fun startSelfTest(server: String?, driver: (String, Any?) -> Any?) {
         context.globalObject.setProperty("__nativeTest", JSCallFunction { args ->
             try {
                 driver(args[0] as String, args.getOrNull(1))
@@ -66,7 +80,8 @@ class JSRuntime(private val tree: AndroidTree) {
                 null
             }
         })
-        call("__native.test = (command, arg) => __nativeTest(command, arg); __runSelfTest();")
+        val options = JSONObject().apply { if (server != null) put("server", server) }
+        call("__native.test = (command, arg) => __nativeTest(command, arg); __runSelfTest($options);")
     }
 
     /** `__dispatch(id, type, payload)`: an event from a native view. */
@@ -114,7 +129,11 @@ class JSRuntime(private val tree: AndroidTree) {
             globalThis.queueMicrotask ??= (fn) => { Promise.resolve().then(fn); };
             globalThis.requestAnimationFrame ??= (fn) => setTimeout(() => fn(performance.now()), 16);
             globalThis.cancelAnimationFrame ??= (id) => clearTimeout(id);
-            globalThis.__native = { apply: (ops) => __nativeApply(JSON.stringify(ops)) };
+            globalThis.__native = {
+              apply: (ops) => __nativeApply(JSON.stringify(ops)),
+              http: __nativeHttp, wsOpen: __nativeWsOpen, wsSend: __nativeWsSend, wsClose: __nativeWsClose,
+              storage: __nativeStorage,
+            };
         """.trimIndent()
     }
 }

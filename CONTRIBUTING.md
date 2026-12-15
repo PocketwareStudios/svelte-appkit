@@ -19,7 +19,8 @@ the README's "Possible next steps" is the fastest way to help. Two asks:
    ios/run.sh --self-test /tmp/check-ios
    android/run.sh --self-test /tmp/check-android
    ```
-   Look at the PNGs they write: a layout bug can pass the checks.
+   They start `tools/test-server.mjs` (Node 22) on port 8787 for the network step; set `SELFTEST_PORT`
+   if that port is taken. Look at the PNGs they write: a layout bug can pass the checks.
 2. Run `pnpm check` in `js/` (0 errors).
 3. A new element needs all of these: its tag in `js/src/renderer.ts`, its types in `js/src/elements.d.ts`,
    a view in `AppKitTree.swift`, `UIKitTree.swift` **and** `AndroidTree.kt`, a row in the README's

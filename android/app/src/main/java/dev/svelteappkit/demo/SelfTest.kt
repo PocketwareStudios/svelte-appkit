@@ -27,6 +27,8 @@ class SelfTest(
     private val tree: AndroidTree,
     private val runtime: JSRuntime,
     private val dir: File,
+    /** tools/test-server.mjs, for the network step. */
+    private val server: String?,
 ) {
     private val handler = Handler(Looper.getMainLooper())
     private val window: View get() = activity.window.decorView
@@ -35,7 +37,7 @@ class SelfTest(
     fun run() {
         dir.mkdirs()
         dir.listFiles()?.forEach { it.delete() }
-        runtime.startSelfTest(::handle)
+        runtime.startSelfTest(server, ::handle)
     }
 
     private fun handle(command: String, arg: Any?): Any? {

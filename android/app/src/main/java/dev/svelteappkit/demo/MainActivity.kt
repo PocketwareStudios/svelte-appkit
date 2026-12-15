@@ -12,7 +12,7 @@ import java.io.File
  * [AndroidTree] that maps node ids to views, and the Svelte bundle (assets/app.js) in QuickJS.
  *
  * `adb shell am start -n dev.svelteappkit.demo/.MainActivity --ez selftest true` runs the
- * self-test instead (see android/run.sh).
+ * self-test instead (see android/run.sh); `--es server <url>` gives its network step a server.
  */
 class MainActivity : Activity() {
     private lateinit var runtime: JSRuntime
@@ -31,13 +31,13 @@ class MainActivity : Activity() {
         setContentView(root, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
         val tree = AndroidTree(this, root)
-        runtime = JSRuntime(tree)
+        runtime = JSRuntime(applicationContext, tree)
         tree.onEvent = { id, type, payload -> runtime.dispatch(id, type, payload) }
         val script = assets.open("app.js").bufferedReader().use { it.readText() }
         runtime.evaluate(script, "app.js")
 
         if (intent.getBooleanExtra("selftest", false)) {
-            SelfTest(this, tree, runtime, File(filesDir, "selftest")).run()
+            SelfTest(this, tree, runtime, File(filesDir, "selftest"), intent.getStringExtra("server")).run()
         }
     }
 }

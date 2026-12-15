@@ -25,6 +25,9 @@ targets:
       properties:
         CFBundleDisplayName: Svelte UIKit
         UILaunchScreen: {}
+        # Plain http:// and ws:// to local addresses (the self-test server, a dev backend).
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
