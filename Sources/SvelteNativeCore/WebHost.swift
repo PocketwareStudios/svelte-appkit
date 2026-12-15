@@ -6,7 +6,17 @@ import JavaScriptCore
 /// (`__httpDone`, `__wsEvent`) happens on the main thread.
 final class WebHost: NSObject, URLSessionWebSocketDelegate {
 	private weak var context: JSContext?
-	private lazy var socketSession = URLSession(configuration: .default, delegate: self, delegateQueue: .main)
+	/// No cookies, as on Android (OkHttp keeps none): a native app sends its own tokens. URLSession's
+	/// shared cookie store would otherwise replay a server's Set-Cookie on every later request.
+	private static let configuration: URLSessionConfiguration = {
+		let config = URLSessionConfiguration.default
+		config.httpCookieStorage = nil
+		config.httpShouldSetCookies = false
+		config.httpCookieAcceptPolicy = .never
+		return config
+	}()
+	private let httpSession = URLSession(configuration: WebHost.configuration)
+	private lazy var socketSession = URLSession(configuration: Self.configuration, delegate: self, delegateQueue: .main)
 	private var sockets: [Int: URLSessionWebSocketTask] = [:]
 	/// The code and reason JS asked for in close(), reported if the server doesn't send its own.
 	private var closing: [Int: (code: Int, reason: String)] = [:]
@@ -60,7 +70,7 @@ final class WebHost: NSObject, URLSessionWebSocketDelegate {
 		}
 		if !body.isEmpty { request.httpBody = Data(body.utf8) }
 
-		URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
+		httpSession.dataTask(with: request) { [weak self] data, response, error in
 			let http = response as? HTTPURLResponse
 			var fields: [String: String] = [:]
 			for (name, value) in http?.allHeaderFields ?? [:] { fields["\(name)"] = "\(value)" }

@@ -212,7 +212,8 @@ inside it, gives the list all the remaining height. Bare text inside a `box` bec
   transitions and animations, `{@html}`, `<svelte:window>`/`<svelte:head>`, and the legacy `on:` directive.
 - No hot reload, no horizontal scrolling, lists are not virtualized, no accessibility work yet.
 - `fetch` and `WebSocket` carry text only (UTF-8): no `Blob`, `ArrayBuffer`, `FormData` or binary
-  messages, and no `AbortController`. Enough for a JSON API and a chat socket. Plain `http://` and
+  messages, and no `AbortController`. Enough for a JSON API and a chat socket. No cookies either:
+  responses' `Set-Cookie` is ignored on every platform, so send tokens yourself (`Authorization`). Plain `http://` and
   `ws://` are allowed only to local addresses (iOS: `NSAllowsLocalNetworking`; Android:
   `res/xml/network_security_config.xml` for 127.0.0.1, localhost and the emulator's 10.0.2.2).
 - Images are cached in memory by `src` (`SvelteNativeCore/ImageLoader.swift`), with no disk cache. Plain

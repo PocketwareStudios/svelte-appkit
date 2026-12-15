@@ -152,7 +152,11 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 			guard let view = views[childId] else { continue }
 			let grows = grows.contains(childId)
 			anyGrows = anyGrows || grows
-			view.setContentHuggingPriority(grows ? .init(1) : .init(250), for: axis)
+			let priority: NSLayoutConstraint.Priority = grows ? .init(1) : .init(250)
+			view.setContentHuggingPriority(priority, for: axis)
+			// A nested stack hugs its content by its own priority, not by content hugging: without
+			// this, `grow` on a box does nothing, and a box that doesn't grow can still stretch.
+			(view as? NSStackView)?.setHuggingPriority(grows ? priority : .init(260), for: axis)
 		}
 		stack.distribution = anyGrows ? .fill : .gravityAreas
 		layoutCrossAxis(id)
