@@ -19,6 +19,8 @@ final class UIKitTree: NativeTree {
 	private var kinds: [Int: String] = [:]
 	private var ids: [ObjectIdentifier: Int] = [:]
 	private var grows: Set<Int> = []
+	/// Each non-growing stack child's weak "fit your content" size constraint (see applyGrow).
+	private var fits: [ObjectIdentifier: NSLayoutConstraint] = [:]
 	private var crossAlign: [Int: String] = [:]
 	private var sizeConstraints: [Int: [String: NSLayoutConstraint]] = [:]
 	private var fonts: [Int: (size: CGFloat, weight: UIFont.Weight)] = [:]
@@ -105,6 +107,7 @@ final class UIKitTree: NativeTree {
 		if let scroll = view as? ScrollBox { ids[ObjectIdentifier(scroll.column)] = nil }
 		view.removeFromSuperview() // also removes it from a stack's arranged subviews
 		ids[ObjectIdentifier(view)] = nil
+		fits.removeValue(forKey: ObjectIdentifier(view))?.isActive = false
 		kinds[id] = nil
 		grows.remove(id)
 		crossAlign[id] = nil
@@ -133,6 +136,12 @@ final class UIKitTree: NativeTree {
 	/// `grow`: the element takes the free space along the stack's axis. UIStackView always fills
 	/// its axis, so when no child grows, an invisible spacer at the end takes the free space instead
 	/// (children keep their natural size, like NSStackView and CSS flexbox).
+	///
+	/// Hugging priorities alone don't decide it: a child that is itself a stack (or a scroll) has no
+	/// intrinsic size, and a box holds its own spacer, so it can stretch as easily as a growing
+	/// sibling, and UIKit picked the first one. Each non-growing child also gets a weak constraint
+	/// to size 0 along the axis (priority 3: below any content's compression resistance, so it only
+	/// shrinks the child to its content); growing children don't, so they take the free space.
 	private func applyGrow(_ stack: UIStackView) {
 		var anyGrows = false
 		for view in stack.arrangedSubviews {
@@ -141,6 +150,15 @@ final class UIKitTree: NativeTree {
 			anyGrows = anyGrows || grows
 			// 999, not 750: UIButton's own layout outweighs 750, and it would stretch instead.
 			view.setContentHuggingPriority(grows ? .init(1) : .init(999), for: stack.axis)
+			fits.removeValue(forKey: ObjectIdentifier(view))?.isActive = false
+			if !grows {
+				let fit = stack.axis == .vertical
+					? view.heightAnchor.constraint(equalToConstant: 0)
+					: view.widthAnchor.constraint(equalToConstant: 0)
+				fit.priority = .init(3)
+				fit.isActive = true
+				fits[ObjectIdentifier(view)] = fit
+			}
 		}
 		let spacer = stack.arrangedSubviews.first { $0 is Spacer }
 		if anyGrows {
