@@ -27,4 +27,5 @@ kotlin {
 
 dependencies {
     implementation(project(":svelte-appkit"))
+    implementation(project(":svelte-appkit-google"))
 }

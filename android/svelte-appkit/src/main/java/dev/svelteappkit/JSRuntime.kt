@@ -101,7 +101,7 @@ class JSRuntime(appContext: Context, private val tree: AndroidTree) {
             }
         })
         register(SelfTestModule()) // the modules step's round trips
-        val options = JSONObject().apply { if (server != null) put("server", server) }
+        val options = JSONObject().put("platform", "android").apply { if (server != null) put("server", server) }
         call("__native.test = (command, arg) => __nativeTest(command, arg); __runSelfTest($options);")
     }
 

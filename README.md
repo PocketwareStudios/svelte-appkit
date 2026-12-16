@@ -204,27 +204,43 @@ const off = onNativeEvent('player', 'progress', (p) => console.log(p)); // Modul
 A module's `attach(to:)` gets a `ModuleHost`: `emit(event, payload)`, and the window (Apple) or
 activity (Android) to present native UI from.
 
-### Sign in with Google (macOS and iOS)
+### Sign in with Google
 
-The first module: `GoogleSignInModule`, in the `SvelteGoogleSignIn` Swift product. It needs no Google
-SDK. It runs OAuth 2.0 with PKCE in an `ASWebAuthenticationSession` (the system's sign-in sheet),
-then trades the code for tokens.
-
-```swift
-import SvelteGoogleSignIn
-host.runtime.register(GoogleSignInModule(clientId: "1234-abc.apps.googleusercontent.com"))
-```
+The first module, on every platform, with the same JS API:
 
 ```ts
 import { googleSignInAvailable, signInWithGoogle } from 'svelte-appkit/google';
 const { idToken, user } = await signInWithGoogle(); // rejects with code 'cancelled' if the user backs out
 ```
 
-Create an **iOS** OAuth client in the Google Cloud console (it serves macOS too). Its redirect,
+Send the ID token to your backend and verify it there: `user` is read from it unchecked.
+
+**macOS and iOS**: `GoogleSignInModule`, in the `SvelteGoogleSignIn` Swift product. No Google SDK: it
+runs OAuth 2.0 with PKCE in an `ASWebAuthenticationSession` (the system's sign-in sheet), then trades
+the code for tokens, so it also returns an access token for the `scopes` asked.
+
+```swift
+import SvelteGoogleSignIn
+host.runtime.register(GoogleSignInModule(clientId: "1234-abc.apps.googleusercontent.com"))
+```
+
+Use an **iOS** OAuth client from the Google Cloud console (it serves macOS too). Its redirect,
 `com.googleusercontent.apps.1234-abc:/oauth2redirect`, is caught by the session itself, so no URL
-type is needed. Send the ID token to your backend and verify it there: `user` is read from it
-unchecked. The macOS demo registers it when `GOOGLE_CLIENT_ID` is set. Not on Android yet: there it
-would go through Credential Manager, since Google refuses custom-scheme redirects for Android clients.
+type is needed. The macOS demo registers it when `GOOGLE_CLIENT_ID` is set.
+
+**Android**: `GoogleSignInModule` in the `svelte-appkit-google` Gradle library, through Credential
+Manager's Sign in with Google sheet (Google Play services).
+
+```kotlin
+// build.gradle.kts: implementation(project(":svelte-appkit-google"))
+host.register(GoogleSignInModule(webClientId = "1234-web.apps.googleusercontent.com"))
+```
+
+Pass a **Web application** client ID: it is the ID token's audience, so the backend must accept it
+too. Google also wants an **Android** client in the same Cloud project, with the app's package name
+and signing certificate SHA-1. Credential Manager only signs in: no access token, and `scopes`,
+`loginHint` and `ephemeral` are ignored. Extra error codes: `no-account`, `unavailable` (no Play
+services). The demo registers it with `--es googleClientId <id>`.
 
 ## Layout of the repo
 
@@ -239,6 +255,7 @@ would go through Credential Manager, since Google refuses custom-scheme redirect
 | `Sources/SvelteAppKitDemo/`  | The macOS demo app                                                                       |
 | `ios/`                       | The iOS demo app; `project.yml` for XcodeGen                                             |
 | `android/svelte-appkit/`     | Android library (Kotlin): `SvelteHost`, QuickJS runtime (`JSRuntime.kt`), Android views (`AndroidTree.kt`), networking (`WebHost.kt`), test driver |
+| `android/svelte-appkit-google/` | Optional Android library: the google native module (Credential Manager)             |
 | `android/app/`               | The Android demo app                                                                     |
 | `tools/test-server.mjs`      | HTTP + WebSocket server for the self-test (no dependencies), with a stand-in for Google's OAuth endpoints |
 
@@ -278,8 +295,9 @@ App.svelte ──► renderer.ts ──batch of ops──► NativeTree.swift �
   `tools/test-server.mjs`, which the run scripts start (Android reaches it through `adb reverse`).
   A server step starts a `WebSocketServer` and connects to it from the app's own `WebSocket`, and a
   discovery step finds it over Bonjour and connects to the address it found. A modules step calls
-  a test module (`selftest`: echo, events, errors) and, on Apple, signs in with Google against the
-  test server's stand-in for Google's endpoints (it checks PKCE and the nonce).
+  a test module (`selftest`: echo, events, errors) and signs in with Google: on Apple against the
+  test server's stand-in for Google's endpoints (it checks PKCE and the nonce); on Android it checks
+  that Credential Manager's sheet opens and that cancelling settles the call.
 - **Android** (`android/svelte-appkit/src/main/java/dev/svelteappkit/`): `JSRuntime.kt` runs the same bundle in QuickJS
   ([quickjs-wrapper](https://github.com/HarlonWang/quickjs-wrapper), prebuilt). Op batches and events
   cross the bridge as JSON, and the timers live in JS, with Kotlin scheduling the wake-ups.

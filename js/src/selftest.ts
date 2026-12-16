@@ -22,14 +22,14 @@
 import { WebSocketServer, type ServerSocket } from 'svelte-appkit/server';
 import { ServiceBrowser, type FoundService } from 'svelte-appkit/discovery';
 import { callNative, hasNativeModule, NativeModuleError, onNativeEvent } from 'svelte-appkit/modules';
-import { googleSignInAvailable, signInWithGoogle } from 'svelte-appkit/google';
+import { cancelGoogleSignIn, googleSignInAvailable, signInWithGoogle } from 'svelte-appkit/google';
 
 type Command =
 	| 'click' | 'focus' | 'type' | 'submit' | 'inputValue' | 'tree' | 'snapshot' | 'visible' | 'scrollMetrics'
 	| 'scrollToEnd' | 'flipToggle' | 'slide' | 'release' | 'finish';
 
 declare global {
-	var __runSelfTest: (options?: { server?: string }) => void;
+	var __runSelfTest: (options?: { server?: string; platform?: 'apple' | 'android' }) => void;
 }
 
 /** Time for the renderer's flush and the native layout pass before checking. */
@@ -426,7 +426,7 @@ function base64url(text: string) {
 	return out;
 }
 
-async function modulesStep(server: string | undefined) {
+async function modulesStep(server: string | undefined, platform: string | undefined) {
 	const lines: string[] = [];
 	const check = (success: unknown, message: string) => {
 		ok(success, `modules: ${message}`);
@@ -448,6 +448,22 @@ async function modulesStep(server: string | undefined) {
 
 	if (!googleSignInAvailable()) {
 		lines.push('skip google sign-in: no google module on this host');
+		return lines;
+	}
+	if (platform === 'android') {
+		// Credential Manager talks to Google Play services, not to our test server. With no Google
+		// account on the device it opens Google's own "add an account" screens, which a test can't
+		// drive: check the call either fails with a code right away (no Play services: unavailable,
+		// no-account) or stays open until cancelGoogleSignIn() rejects it with 'cancelled'.
+		const outcome = failure(signInWithGoogle({ nonce: 'n' }));
+		const early = await Promise.race([outcome, sleep(5000).then(() => 'open')]);
+		let final = early;
+		if (early === 'open') {
+			await cancelGoogleSignIn();
+			final = await Promise.race([outcome, sleep(5000).then(() => 'timeout')]);
+		}
+		check(['no-account', 'unavailable', 'google', 'cancelled'].includes(final), `google: Credential Manager ${early === 'open' ? 'opens its sheet, and cancel closes the call' : 'answers'} (${final})`);
+		check((await failure(callNative('google', 'nope'))) === 'unknown-method', 'google: an unknown method rejects');
 		return lines;
 	}
 	if (!server) {
@@ -497,7 +513,7 @@ globalThis.__runSelfTest = async (options = {}) => {
 		failures.push(`discovery step crashed: ${error}`);
 	}
 	try {
-		log += `── modules\n${(await modulesStep(options.server)).join('\n')}\n`;
+		log += `── modules\n${(await modulesStep(options.server, options.platform)).join('\n')}\n`;
 	} catch (error) {
 		failures.push(`modules step crashed: ${error}`);
 	}

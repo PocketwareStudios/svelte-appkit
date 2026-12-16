@@ -63,7 +63,7 @@ public final class SelfTestScript {
 		context.objectForKeyedSubscript("__native")?.setObject(test, forKeyedSubscript: "test" as NSString)
 		runtime.register(SelfTestModule()) // the modules step's round trips
 		// The network step's server (tools/test-server.mjs), started by the run scripts.
-		var options: [String: Any] = [:]
+		var options: [String: Any] = ["platform": "apple"]
 		if let server = ProcessInfo.processInfo.environment["SELFTEST_SERVER"] { options["server"] = server }
 		context.objectForKeyedSubscript("__runSelfTest")?.call(withArguments: [options])
 	}

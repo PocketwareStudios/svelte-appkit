@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "SvelteAndroid"
-include(":app", ":svelte-appkit")
+include(":app", ":svelte-appkit", ":svelte-appkit-google")

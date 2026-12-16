@@ -1,5 +1,7 @@
 // "Sign in with Google", where the host registered the google native module (svelte-appkit/modules):
-// on macOS and iOS, GoogleSignInModule from the SvelteGoogleSignIn Swift product.
+// on macOS and iOS, GoogleSignInModule from the SvelteGoogleSignIn Swift product (OAuth + PKCE in
+// the system's sign-in sheet); on Android, GoogleSignInModule from the svelte-appkit-google library
+// (Credential Manager: an ID token only, no access token; scopes, loginHint and ephemeral ignored).
 //
 //   import { googleSignInAvailable, signInWithGoogle } from 'svelte-appkit/google';
 //   if (googleSignInAvailable()) {
@@ -12,7 +14,8 @@
 // without checking it: fine to show, not to trust.
 //
 // It rejects with a NativeModuleError: code 'cancelled' when the user closed the sheet, else
-// 'busy', 'config', 'network', 'session', 'state' or 'google' (Google refused; see the message).
+// 'busy', 'config', 'network', 'session', 'state' or 'google' (Google refused; see the message);
+// on Android also 'no-account' and 'unavailable' (no Google Play services).
 
 import { callNative, hasNativeModule } from './modules';
 
@@ -27,7 +30,7 @@ export interface GoogleSignInOptions {
 	prompt?: string;
 	/** Only accounts of this Google Workspace domain. */
 	hd?: string;
-	/** Don't share the browser's Google session (and skip the "wants to sign in" prompt on iOS). */
+	/** Apple: don't share the browser's Google session (and skip the "wants to sign in" prompt). */
 	ephemeral?: boolean;
 }
 
