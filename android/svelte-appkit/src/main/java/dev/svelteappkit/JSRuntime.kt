@@ -123,7 +123,8 @@ class JSRuntime(appContext: Context, private val tree: AndroidTree) {
         private const val TAG = "SvelteNative"
 
         private val PRELUDE = """
-            globalThis.window = globalThis;
+            // No `window`, as in JavaScriptCore on Apple: code that tests `typeof window` for a browser
+            // (and then uses addEventListener, document, …) must not think it is in one.
             const fmt = (v) => typeof v === 'string' ? v : (() => { try { return JSON.stringify(v); } catch { return String(v); } })();
             globalThis.console = {};
             for (const level of ['log', 'info', 'debug', 'warn', 'error'])
