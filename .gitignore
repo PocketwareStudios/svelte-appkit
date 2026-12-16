@@ -15,4 +15,4 @@ android/app/build/
 android/local.properties
 android/app/src/main/assets/app.js
 android/.kotlin/
-android/svelte-appkit/build/
+android/*/build/
