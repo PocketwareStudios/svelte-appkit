@@ -36,6 +36,7 @@ public final class SvelteHost {
 		view = content
 		tree = UIKitTree(root: root)
 		runtime = JSRuntime(tree: tree)
+		runtime.presentationWindow = { [weak content] in content?.window }
 		tree.onEvent = { [unowned runtime] id, type, payload in runtime.dispatch(id: id, type: type, payload: payload) }
 	}
 

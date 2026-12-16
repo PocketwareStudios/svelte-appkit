@@ -1,3 +1,4 @@
+import SvelteGoogleSignIn
 import SvelteUIKit
 import UIKit
 
@@ -29,6 +30,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 		window.rootViewController = controller
 		window.makeKeyAndVisible()
 		self.window = window
+		if let google = googleSignIn() { host.runtime.register(google) }
 
 		guard let url = Bundle.main.url(forResource: "app", withExtension: "js"), (try? host.load(contentsOf: url)) != nil else {
 			fatalError("app.js missing from the app bundle: build js/ first (ios/run.sh does)")
@@ -37,4 +39,19 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 			host.runSelfTest(in: window, dir: URL(fileURLWithPath: dir))
 		}
 	}
+}
+
+/// The google module (svelte-appkit/google): in the self-test, against tools/test-server.mjs's
+/// stand-in for Google; otherwise with GOOGLE_CLIENT_ID from the environment, if set (an iOS OAuth
+/// client ID from the Google Cloud console).
+func googleSignIn() -> GoogleSignInModule? {
+	let env = ProcessInfo.processInfo.environment
+	if let server = env["SELFTEST_SERVER"] {
+		var config = GoogleSignInModule.Configuration(
+			clientId: "selftest.apps.googleusercontent.com", redirectURI: "dev.svelte-appkit.selftest:/oauth2redirect")
+		config.authorizationEndpoint = URL(string: "\(server)/oauth/authorize")!
+		config.tokenEndpoint = URL(string: "\(server)/oauth/token")!
+		return GoogleSignInModule(configuration: config)
+	}
+	return env["GOOGLE_CLIENT_ID"].map { GoogleSignInModule(clientId: $0) }
 }

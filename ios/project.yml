@@ -20,6 +20,8 @@ targets:
     dependencies:
       - package: SvelteNative
         product: SvelteUIKit
+      - package: SvelteNative
+        product: SvelteGoogleSignIn
     info:
       path: Info.plist
       properties:

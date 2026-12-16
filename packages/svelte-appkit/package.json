@@ -22,6 +22,8 @@
 		"./renderer": "./src/renderer.ts",
 		"./server": "./src/server.ts",
 		"./discovery": "./src/discovery.ts",
+		"./modules": "./src/modules.ts",
+		"./google": "./src/google.ts",
 		"./elements": {
 			"types": "./src/elements.d.ts"
 		},

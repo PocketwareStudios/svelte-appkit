@@ -15,10 +15,14 @@
 // After the UI steps, a network step checks fetch, WebSocket and localStorage (js/src/web.ts)
 // against tools/test-server.mjs, whose address the host passes: `__runSelfTest({ server })`.
 // A server step then runs svelte-appkit/server's WebSocketServer and connects to it from the app,
-// and a discovery step finds that server over Bonjour (svelte-appkit/discovery).
+// and a discovery step finds that server over Bonjour (svelte-appkit/discovery). A modules step
+// calls the host's `selftest` native module (svelte-appkit/modules) and, where the host registered
+// it, signs in with svelte-appkit/google against the test server's stand-in for Google.
 
 import { WebSocketServer, type ServerSocket } from 'svelte-appkit/server';
 import { ServiceBrowser, type FoundService } from 'svelte-appkit/discovery';
+import { callNative, hasNativeModule, NativeModuleError, onNativeEvent } from 'svelte-appkit/modules';
+import { googleSignInAvailable, signInWithGoogle } from 'svelte-appkit/google';
 
 type Command =
 	| 'click' | 'focus' | 'type' | 'submit' | 'inputValue' | 'tree' | 'snapshot' | 'visible' | 'scrollMetrics'
@@ -392,6 +396,79 @@ async function discoveryStep() {
 	return lines;
 }
 
+const failure = (promise: Promise<unknown>) =>
+	promise.then(
+		() => 'resolved',
+		(e) => (e instanceof NativeModuleError ? e.code : `not a NativeModuleError: ${e}`)
+	);
+
+/** Deep equality of JSON values, whatever the order of object keys. */
+function sameJSON(a: unknown, b: unknown): boolean {
+	const sorted = (v: unknown): unknown =>
+		Array.isArray(v) ? v.map(sorted)
+		: v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => (x < y ? -1 : 1)).map(([k, x]) => [k, sorted(x)]))
+		: v;
+	return JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
+}
+
+/** Decodes base64url text (ASCII payloads only): neither JavaScriptCore nor QuickJS has atob. */
+function base64url(text: string) {
+	const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+	let bits = 0, value = 0, out = '';
+	for (const char of text) {
+		value = (value << 6) | alphabet.indexOf(char);
+		bits += 6;
+		if (bits >= 8) {
+			bits -= 8;
+			out += String.fromCharCode((value >> bits) & 0xff);
+		}
+	}
+	return out;
+}
+
+async function modulesStep(server: string | undefined) {
+	const lines: string[] = [];
+	const check = (success: unknown, message: string) => {
+		ok(success, `modules: ${message}`);
+		lines.push(`${success ? 'ok  ' : 'FAIL'} ${message}`);
+	};
+	check(hasNativeModule('selftest'), 'the host lists the selftest module');
+	const value = { text: 'héllo', n: 4.5, list: [1, null, true], nested: { ok: 'yes' } };
+	const echoed = await callNative('selftest', 'echo', value);
+	check(sameJSON(echoed, value), `a JSON value goes there and back (${JSON.stringify(echoed)})`);
+	const payloads: unknown[] = [];
+	const off = onNativeEvent('selftest', 'ping', (p) => payloads.push(p));
+	await callNative('selftest', 'emit', 'ping', { n: 1 });
+	off();
+	await callNative('selftest', 'emit', 'ping', { n: 2 });
+	check(JSON.stringify(payloads) === '[{"n":1}]', `an event reaches its listener, and stops after off() (${JSON.stringify(payloads)})`);
+	check((await failure(callNative('selftest', 'fail', 'nope'))) === 'nope', 'a rejection carries its code');
+	check((await failure(callNative('selftest', 'missing'))) === 'unknown-method', 'an unknown method rejects (unknown-method)');
+	check((await failure(callNative('no-such-module', 'x'))) === 'unknown-module', 'an unknown module rejects (unknown-module)');
+
+	if (!googleSignInAvailable()) {
+		lines.push('skip google sign-in: no google module on this host');
+		return lines;
+	}
+	if (!server) {
+		lines.push('skip google sign-in: no test server');
+		return lines;
+	}
+	const nonce = `n-${Math.random().toString(36).slice(2)}`;
+	try {
+		const result = await signInWithGoogle({ ephemeral: true, nonce, scopes: ['openid', 'email'] });
+		const claims = JSON.parse(base64url(result.idToken.split('.')[1]));
+		check(result.user.email === 'selftest@example.test' && result.user.id === '1234567890' && result.user.emailVerified === true,
+			`google: signs in through the sheet, PKCE checked (${result.user.email})`);
+		check(claims.nonce === nonce && result.accessToken === 'test-access-token' && result.scope === 'openid email',
+			'google: the nonce, scopes and access token come through');
+	} catch (e) {
+		check(false, `google: sign-in failed: ${e instanceof NativeModuleError ? `${e.code}: ${e.message}` : e}`);
+	}
+	check((await failure(signInWithGoogle({ ephemeral: true, loginHint: 'deny' }))) === 'cancelled', 'google: a refused consent rejects (cancelled)');
+	return lines;
+}
+
 globalThis.__runSelfTest = async (options = {}) => {
 	try {
 		await sleep(1000); // the first frame, and the logo's decode
@@ -418,6 +495,11 @@ globalThis.__runSelfTest = async (options = {}) => {
 		log += `── discovery\n${(await discoveryStep()).join('\n')}\n`;
 	} catch (error) {
 		failures.push(`discovery step crashed: ${error}`);
+	}
+	try {
+		log += `── modules\n${(await modulesStep(options.server)).join('\n')}\n`;
+	} catch (error) {
+		failures.push(`modules step crashed: ${error}`);
 	}
 	log += failures.length ? `\nFAIL\n${failures.map((f) => `- ${f}`).join('\n')}\n` : '\nPASS\n';
 	test('finish', log);

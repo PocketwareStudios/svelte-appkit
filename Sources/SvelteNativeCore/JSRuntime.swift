@@ -5,7 +5,7 @@ import QuartzCore
 /// Runs the Svelte bundle in JavaScriptCore (macOS and iOS alike) and gives it what a browser would: console, timers,
 /// queueMicrotask, performance.now — plus the bridge to the native views (`__native.apply`) and the
 /// primitives behind fetch, WebSocket and localStorage (WebHost) and the opt-in WebSocket server
-/// (ServerHost) and service discovery (BrowseHost).
+/// (ServerHost) and service discovery (BrowseHost), and the registered native modules (Modules.swift).
 ///
 /// Everything runs on the main thread. JavaScriptCore drains its microtask queue whenever a call
 /// from Swift into JS returns, so Svelte's effects (and the renderer's batch) flush right after
@@ -18,6 +18,10 @@ public final class JSRuntime {
 	private var web: WebHost!
 	private var server: ServerHost!
 	private var browse: BrowseHost!
+	var modules: ModuleRegistry!
+	/// The window the app's view is in, for native modules that present UI (ModuleHost.window).
+	/// SvelteHost sets it.
+	public var presentationWindow: (() -> AnyObject?)?
 
 	public init(tree: NativeTree) {
 		self.tree = tree
@@ -31,6 +35,7 @@ public final class JSRuntime {
 		web = WebHost(context: context)
 		server = ServerHost(context: context)
 		browse = BrowseHost(context: context)
+		modules = ModuleRegistry(context: context)
 		installConsole()
 		installTimers()
 		installBridge()
@@ -112,6 +117,7 @@ public final class JSRuntime {
 		web.install(on: native) // http, wsOpen/wsSend/wsClose, storage: see js/src/web.ts
 		server.install(on: native) // serverStart/serverSend/…: see svelte-appkit/server
 		browse.install(on: native) // browseStart/browseStop: see svelte-appkit/discovery
+		modules.install(on: native) // moduleCall/modules: see Modules.swift and svelte-appkit/modules
 		context.setObject(native, forKeyedSubscript: "__native" as NSString)
 	}
 }

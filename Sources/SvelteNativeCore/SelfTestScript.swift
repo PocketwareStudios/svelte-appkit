@@ -61,6 +61,7 @@ public final class SelfTestScript {
 		}
 		let context = runtime.context
 		context.objectForKeyedSubscript("__native")?.setObject(test, forKeyedSubscript: "test" as NSString)
+		runtime.register(SelfTestModule()) // the modules step's round trips
 		// The network step's server (tools/test-server.mjs), started by the run scripts.
 		var options: [String: Any] = [:]
 		if let server = ProcessInfo.processInfo.environment["SELFTEST_SERVER"] { options["server"] = server }
@@ -97,6 +98,31 @@ public final class SelfTestScript {
 		default:
 			NSLog("self-test: unknown command \(command)")
 			return nil
+		}
+	}
+}
+
+/// The modules step's module: `echo(value)` answers with its argument (later, on the main queue),
+/// `emit(event, payload)` sends that event back and then answers, `fail(code)` rejects with it.
+final class SelfTestModule: NativeModule {
+	let name = "selftest"
+	private weak var host: ModuleHost?
+
+	func attach(to host: ModuleHost) {
+		self.host = host
+	}
+
+	func call(_ method: String, args: [Any], reply: ModuleReply) {
+		switch method {
+		case "echo":
+			reply.resolve(args.first)
+		case "emit":
+			host?.emit(args.first as? String ?? "", args.count > 1 ? args[1] : nil)
+			reply.resolve()
+		case "fail":
+			reply.reject(args.first as? String ?? "failed", "failed on purpose")
+		default:
+			reply.reject("unknown-method", "selftest has no method \"\(method)\"")
 		}
 	}
 }

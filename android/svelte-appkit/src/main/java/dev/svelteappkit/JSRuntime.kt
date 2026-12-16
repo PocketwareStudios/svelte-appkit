@@ -15,7 +15,7 @@ import org.json.JSONObject
  * Runs the Svelte bundle in QuickJS and gives it what a browser would: console, timers,
  * queueMicrotask, performance.now, plus the bridge to the native views (`__native.apply`) and the
  * primitives behind fetch, WebSocket and localStorage ([WebHost]) and the opt-in WebSocket server
- * ([ServerHost]) and service discovery ([BrowseHost]).
+ * ([ServerHost]) and service discovery ([BrowseHost]), and the registered native modules ([NativeModule]).
  *
  * The Android counterpart of SvelteNativeCore/JSRuntime.swift. Everything runs on the main thread.
  * Only numbers and strings cross the bridge: op batches and event payloads travel as JSON, and
@@ -27,6 +27,7 @@ class JSRuntime(appContext: Context, private val tree: AndroidTree) {
     private val web = WebHost(appContext) { call(it, "web.js") }
     private val server = ServerHost(appContext) { call(it, "server.js") }
     private val browse = BrowseHost(appContext) { call(it, "discovery.js") }
+    internal val modules = ModuleRegistry { call(it, "modules.js") }
 
     init {
         QuickJSLoader.init()
@@ -75,10 +76,16 @@ class JSRuntime(appContext: Context, private val tree: AndroidTree) {
         // svelte-appkit/discovery (BrowseHost)
         global.setProperty("__nativeBrowseStart", JSCallFunction { a -> browse.start(a.int(0), a.str(1)); null })
         global.setProperty("__nativeBrowseStop", JSCallFunction { a -> browse.stop(a.int(0)); null })
+        // svelte-appkit/modules (Modules.kt)
+        global.setProperty("__nativeModuleCall", JSCallFunction { a -> modules.call(a.int(0), a.str(1), a.str(2), a.str(3)); null })
+        global.setProperty("__nativeModules", JSCallFunction { modules.names() })
         call(PRELUDE, "prelude.js")
     }
 
     fun evaluate(script: String, name: String) = call(script, name)
+
+    /** Makes [module] callable from JS under its name (svelte-appkit/modules). */
+    fun register(module: NativeModule) = modules.add(module)
 
     /**
      * Installs `__native.test(command, arg)` (answered by [driver]) and starts js/src/selftest.ts;
@@ -93,6 +100,7 @@ class JSRuntime(appContext: Context, private val tree: AndroidTree) {
                 null
             }
         })
+        register(SelfTestModule()) // the modules step's round trips
         val options = JSONObject().apply { if (server != null) put("server", server) }
         call("__native.test = (command, arg) => __nativeTest(command, arg); __runSelfTest($options);")
     }
@@ -149,6 +157,7 @@ class JSRuntime(appContext: Context, private val tree: AndroidTree) {
               serverStart: __nativeServerStart, serverStop: __nativeServerStop, serverSend: __nativeServerSend,
               serverClose: __nativeServerClose, serverPing: __nativeServerPing, serverTerminate: __nativeServerTerminate,
               browseStart: __nativeBrowseStart, browseStop: __nativeBrowseStop,
+              moduleCall: __nativeModuleCall, modules: __nativeModules,
             };
         """.trimIndent()
     }

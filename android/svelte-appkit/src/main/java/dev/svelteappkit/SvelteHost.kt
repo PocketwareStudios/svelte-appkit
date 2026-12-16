@@ -36,8 +36,12 @@ class SvelteHost(private val activity: Activity, fitSystemWindows: Boolean = tru
         view = root
         tree = AndroidTree(activity, root)
         runtime = JSRuntime(activity.applicationContext, tree)
+        runtime.modules.activity = activity
         tree.onEvent = { id, type, payload -> runtime.dispatch(id, type, payload) }
     }
+
+    /** Makes a native module callable from JS (svelte-appkit/modules). Before or after [load]. */
+    fun register(module: NativeModule) = runtime.register(module)
 
     /** Evaluates the bundle: it mounts the app and builds the views. */
     fun load(script: String, name: String = "app.js") = runtime.evaluate(script, name)

@@ -5,11 +5,15 @@
 //   POST /echo   → {"method","body","contentType","auth"}: what the request carried
 //   GET  /status/<n> → an empty response with status n
 //   GET  /last-close → {"code":1000} the close code the last /ws client sent ("none" if it left without one)
+//   GET  /oauth/authorize → a stand-in for Google's sign-in page: redirects straight back to
+//                  redirect_uri with a code (or ?error=access_denied when login_hint is "deny")
+//   POST /oauth/token → trades that code for tokens if the PKCE verifier matches the challenge;
+//                  the id_token is an unsigned JWT for selftest@example.test
 //   WS   /ws     → answers each text message with "echo: <message>", and closes with 4000 "bye"
 //                  when it receives "bye"
 //
 //   node tools/test-server.mjs [port]     (default 8787, listens on every interface)
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 
 const port = Number(process.argv[2] ?? process.env.PORT ?? 8787);
@@ -34,10 +38,51 @@ const server = createServer((req, res) => {
 				auth: req.headers.authorization ?? null
 			});
 		}
+		if (req.method === 'GET' && req.url.startsWith('/oauth/authorize')) return authorize(req, res);
+		if (req.method === 'POST' && req.url === '/oauth/token') return token(body, json);
 		if (status) return res.writeHead(Number(status[1])).end();
 		json(404, { error: 'not found' });
 	});
 });
+
+// ── OAuth 2.0 + PKCE, as Google does it for an installed app (svelte-appkit/google) ──
+
+const codes = new Map();
+const b64url = (data) => Buffer.from(data).toString('base64url');
+
+function authorize(req, res) {
+	const q = new URL(req.url, 'http://x').searchParams;
+	const back = new URL(q.get('redirect_uri'));
+	back.searchParams.set('state', q.get('state') ?? '');
+	if (q.get('login_hint') === 'deny') back.searchParams.set('error', 'access_denied');
+	else {
+		const code = randomUUID();
+		codes.set(code, { q, nonce: q.get('nonce') });
+		back.searchParams.set('code', code);
+	}
+	res.writeHead(302, { Location: back.toString() }).end();
+}
+
+function token(body, json) {
+	const form = new URLSearchParams(body);
+	const grant = codes.get(form.get('code'));
+	codes.delete(form.get('code'));
+	if (!grant) return json(400, { error: 'invalid_grant', error_description: 'unknown code' });
+	const { q, nonce } = grant;
+	const challenge = createHash('sha256').update(form.get('code_verifier') ?? '').digest('base64url');
+	if (q.get('code_challenge_method') !== 'S256' || challenge !== q.get('code_challenge'))
+		return json(400, { error: 'invalid_grant', error_description: 'PKCE verifier does not match' });
+	if (form.get('client_id') !== q.get('client_id') || form.get('redirect_uri') !== q.get('redirect_uri'))
+		return json(400, { error: 'invalid_grant', error_description: 'client_id or redirect_uri changed' });
+	const claims = {
+		iss: 'test-server', aud: q.get('client_id'), sub: '1234567890', email: 'selftest@example.test',
+		email_verified: true, name: 'Self Test', ...(nonce ? { nonce } : {})
+	};
+	json(200, {
+		id_token: `${b64url('{"alg":"none"}')}.${b64url(JSON.stringify(claims))}.`,
+		access_token: 'test-access-token', expires_in: 3599, scope: q.get('scope'), token_type: 'Bearer'
+	});
+}
 
 // ── WebSocket (RFC 6455: text frames, ping, close; that's all the self-test needs) ──
 

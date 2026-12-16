@@ -167,20 +167,80 @@ On iOS, browsing also needs both Info.plist keys. On Android, connecting to a fo
 `ws://` needs cleartext traffic allowed for any address (the demo's `network_security_config.xml`),
 since Android can't allow just private IP ranges.
 
+### Native modules (optional)
+
+A native module adds a native feature without changing svelte-appkit: the app (or a separate
+package) registers it on the host, and Svelte calls it by name with `svelte-appkit/modules`.
+Arguments, results and event payloads are JSON values. A failed call rejects with a
+`NativeModuleError` whose `code` says why.
+
+```swift
+// Swift: a NativeModule, registered on the host's runtime
+final class Haptics: NativeModule {
+	let name = "haptics"
+	func call(_ method: String, args: [Any], reply: ModuleReply) {
+		guard method == "tap" else { return reply.reject("unknown-method", method) }
+		// …
+		reply.resolve()
+	}
+}
+host.runtime.register(Haptics())
+```
+
+```kotlin
+// Kotlin: the same interface, registered on the SvelteHost
+host.register(object : NativeModule {
+    override val name = "haptics"
+    override fun call(method: String, args: JSONArray, reply: ModuleReply) { /* … */ reply.resolve() }
+})
+```
+
+```ts
+import { callNative, hasNativeModule, onNativeEvent } from 'svelte-appkit/modules';
+if (hasNativeModule('haptics')) await callNative('haptics', 'tap');
+const off = onNativeEvent('player', 'progress', (p) => console.log(p)); // ModuleHost.emit on the native side
+```
+
+A module's `attach(to:)` gets a `ModuleHost`: `emit(event, payload)`, and the window (Apple) or
+activity (Android) to present native UI from.
+
+### Sign in with Google (macOS and iOS)
+
+The first module: `GoogleSignInModule`, in the `SvelteGoogleSignIn` Swift product. It needs no Google
+SDK. It runs OAuth 2.0 with PKCE in an `ASWebAuthenticationSession` (the system's sign-in sheet),
+then trades the code for tokens.
+
+```swift
+import SvelteGoogleSignIn
+host.runtime.register(GoogleSignInModule(clientId: "1234-abc.apps.googleusercontent.com"))
+```
+
+```ts
+import { googleSignInAvailable, signInWithGoogle } from 'svelte-appkit/google';
+const { idToken, user } = await signInWithGoogle(); // rejects with code 'cancelled' if the user backs out
+```
+
+Create an **iOS** OAuth client in the Google Cloud console (it serves macOS too). Its redirect,
+`com.googleusercontent.apps.1234-abc:/oauth2redirect`, is caught by the session itself, so no URL
+type is needed. Send the ID token to your backend and verify it there: `user` is read from it
+unchecked. The macOS demo registers it when `GOOGLE_CLIENT_ID` is set. Not on Android yet: there it
+would go through Credential Manager, since Google refuses custom-scheme redirects for Android clients.
+
 ## Layout of the repo
 
 | Path                         | What                                                                                     |
 | ---------------------------- | ---------------------------------------------------------------------------------------- |
-| `packages/svelte-appkit/`    | The npm package: the custom renderer (`src/renderer.ts`), fetch/WebSocket/localStorage (`src/web.ts`), the WebSocket server (`src/server.ts`) and Bonjour discovery (`src/discovery.ts`), element types, `mount`, the Vite plugin (`vite.js`) |
+| `packages/svelte-appkit/`    | The npm package: the custom renderer (`src/renderer.ts`), fetch/WebSocket/localStorage (`src/web.ts`), the WebSocket server (`src/server.ts`), Bonjour discovery (`src/discovery.ts`), native modules (`src/modules.ts`) and Google sign-in (`src/google.ts`), element types, `mount`, the Vite plugin (`vite.js`) |
 | `js/`                        | The demo app (`src/App.svelte`) and the self-test (`src/selftest.ts`)                    |
 | `Sources/SvelteNativeCore/`  | Shared Swift: JavaScriptCore runtime, the op protocol (`NativeTree`), networking, the self-test bridge |
+| `Sources/SvelteGoogleSignIn/`| Optional: the google native module (`GoogleSignInModule`)                                 |
 | `Sources/SvelteAppKit/`      | macOS library: `SvelteHost`, AppKit views (`AppKitTree.swift`), test driver              |
 | `Sources/SvelteUIKit/`       | iOS library: `SvelteHost`, UIKit views (`UIKitTree.swift`), test driver                  |
 | `Sources/SvelteAppKitDemo/`  | The macOS demo app                                                                       |
 | `ios/`                       | The iOS demo app; `project.yml` for XcodeGen                                             |
 | `android/svelte-appkit/`     | Android library (Kotlin): `SvelteHost`, QuickJS runtime (`JSRuntime.kt`), Android views (`AndroidTree.kt`), networking (`WebHost.kt`), test driver |
 | `android/app/`               | The Android demo app                                                                     |
-| `tools/test-server.mjs`      | HTTP + WebSocket server for the self-test's network step (no dependencies)               |
+| `tools/test-server.mjs`      | HTTP + WebSocket server for the self-test (no dependencies), with a stand-in for Google's OAuth endpoints |
 
 To run on a real iPhone: `cd ios && xcodegen generate`, open `SvelteUIKitDemo.xcodeproj`, pick your team under
 Signing, change the bundle identifier (`dev.svelte-appkit.demo`) to one of yours, and run.
@@ -217,7 +277,9 @@ App.svelte ──► renderer.ts ──batch of ops──► NativeTree.swift �
   Swift core) and `SelfTest.kt`. A network step checks `fetch`, `WebSocket` and `localStorage` against
   `tools/test-server.mjs`, which the run scripts start (Android reaches it through `adb reverse`).
   A server step starts a `WebSocketServer` and connects to it from the app's own `WebSocket`, and a
-  discovery step finds it over Bonjour and connects to the address it found.
+  discovery step finds it over Bonjour and connects to the address it found. A modules step calls
+  a test module (`selftest`: echo, events, errors) and, on Apple, signs in with Google against the
+  test server's stand-in for Google's endpoints (it checks PKCE and the nonce).
 - **Android** (`android/svelte-appkit/src/main/java/dev/svelteappkit/`): `JSRuntime.kt` runs the same bundle in QuickJS
   ([quickjs-wrapper](https://github.com/HarlonWang/quickjs-wrapper), prebuilt). Op batches and events
   cross the bridge as JSON, and the timers live in JS, with Kotlin scheduling the wake-ups.
