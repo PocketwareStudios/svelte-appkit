@@ -1,5 +1,8 @@
 package dev.svelteappkit.google
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.CancellationSignal
 import android.util.Base64
 import androidx.credentials.CredentialManager
@@ -35,8 +38,10 @@ import org.json.JSONObject
  * Differences with Apple: no access or refresh token (Credential Manager only authenticates), so
  * `scopes`, `loginHint` and `ephemeral` are ignored; `nonce` and `hd` are passed on.
  *
- * Errors (NativeModuleError.code): cancelled, busy, no-account (no Google account to offer),
- * unavailable (no Google Play services / Credential Manager provider), google (anything else).
+ * Errors (NativeModuleError.code): cancelled, busy, network (no internet: Google's sheet reports a
+ * failed account check as a cancel, so a "cancel" while offline becomes this), no-account (no Google
+ * account to offer), unavailable (no Google Play services / Credential Manager provider), google
+ * (anything else).
  */
 class GoogleSignInModule(private val webClientId: String) : NativeModule {
     override val name = "google"
@@ -68,6 +73,7 @@ class GoogleSignInModule(private val webClientId: String) : NativeModule {
         if (pending != null) return reply.reject("busy", "a Google sign-in is already open")
         val activity = host?.activity ?: return reply.reject("unavailable", "no activity to show the sign-in sheet from")
         if (webClientId.isEmpty()) return reply.reject("config", "no web client ID")
+        if (!online(activity)) return reply.reject("network", NO_NETWORK)
 
         val option = GetSignInWithGoogleOption.Builder(webClientId).apply {
             options.optString("nonce").takeIf { it.isNotEmpty() }?.let { setNonce(it) }
@@ -107,10 +113,23 @@ class GoogleSignInModule(private val webClientId: String) : NativeModule {
                         is GetCredentialProviderConfigurationException, is GetCredentialUnsupportedException -> "unavailable"
                         else -> "google"
                     }
+                    // Offline, Google's sheet still lists the accounts, then fails to re-check the
+                    // chosen one ("[16] Account reauth failed") and answers with a cancellation.
+                    if ((code == "cancelled" || code == "google") && !online(activity)) {
+                        return reply.reject("network", NO_NETWORK)
+                    }
                     reply.reject(code, e.message ?: e.type)
                 }
             },
         )
+    }
+
+    /** Whether the device has a network that reaches the internet (validated by Android). */
+    private fun online(context: Context): Boolean {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java) ?: return true
+        val caps = connectivity.getNetworkCapabilities(connectivity.activeNetwork) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
     /** What Apple's module returns: `id` is the token's `sub`, the rest from the credential. */
@@ -125,6 +144,10 @@ class GoogleSignInModule(private val webClientId: String) : NativeModule {
             google.familyName?.let { put("familyName", it) }
             google.profilePictureUri?.let { put("picture", it.toString()) }
         }
+    }
+
+    private companion object {
+        const val NO_NETWORK = "No internet connection: Sign in with Google needs one."
     }
 
     /** The ID token's claims, unverified (the backend verifies it). */

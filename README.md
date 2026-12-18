@@ -240,7 +240,8 @@ Pass a **Web application** client ID: it is the ID token's audience, so the back
 too. Google also wants an **Android** client in the same Cloud project, with the app's package name
 and signing certificate SHA-1. Credential Manager only signs in: no access token, and `scopes`,
 `loginHint` and `ephemeral` are ignored. Extra error codes: `no-account`, `unavailable` (no Play
-services). The demo registers it with `--es googleClientId <id>`.
+services). Offline, Google's sheet still lists the accounts but answers with a cancel; the module
+checks the connection and rejects with `network` instead. The demo registers it with `--es googleClientId <id>`.
 
 ## Layout of the repo
 

@@ -15,7 +15,8 @@
 //
 // It rejects with a NativeModuleError: code 'cancelled' when the user closed the sheet, else
 // 'busy', 'config', 'network', 'session', 'state' or 'google' (Google refused; see the message);
-// on Android also 'no-account' and 'unavailable' (no Google Play services).
+// on Android also 'no-account' and 'unavailable' (no Google Play services), and 'network' when
+// the device is offline (Google's sheet would otherwise report it as a cancel).
 
 import { callNative, hasNativeModule } from './modules';
 

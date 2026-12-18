@@ -454,7 +454,8 @@ async function modulesStep(server: string | undefined, platform: string | undefi
 		// Credential Manager talks to Google Play services, not to our test server. With no Google
 		// account on the device it opens Google's own "add an account" screens, which a test can't
 		// drive: check the call either fails with a code right away (no Play services: unavailable,
-		// no-account) or stays open until cancelGoogleSignIn() rejects it with 'cancelled'.
+		// no-account; offline: network) or stays open until cancelGoogleSignIn() rejects it with
+		// 'cancelled'.
 		const outcome = failure(signInWithGoogle({ nonce: 'n' }));
 		const early = await Promise.race([outcome, sleep(5000).then(() => 'open')]);
 		let final = early;
@@ -462,7 +463,7 @@ async function modulesStep(server: string | undefined, platform: string | undefi
 			await cancelGoogleSignIn();
 			final = await Promise.race([outcome, sleep(5000).then(() => 'timeout')]);
 		}
-		check(['no-account', 'unavailable', 'google', 'cancelled'].includes(final), `google: Credential Manager ${early === 'open' ? 'opens its sheet, and cancel closes the call' : 'answers'} (${final})`);
+		check(['no-account', 'unavailable', 'network', 'google', 'cancelled'].includes(final), `google: Credential Manager ${early === 'open' ? 'opens its sheet, and cancel closes the call' : 'answers'} (${final})`);
 		check((await failure(callNative('google', 'nope'))) === 'unknown-method', 'google: an unknown method rejects');
 		return lines;
 	}
