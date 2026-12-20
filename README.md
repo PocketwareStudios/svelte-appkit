@@ -314,7 +314,7 @@ App.svelte ──► renderer.ts ──batch of ops──► NativeTree.swift �
 | Element  | macOS / iOS view                 | Attributes / events                                                                                          |
 | -------- | ---------------- | ------------------------------------------------------------------------------------------------------------ |
 | `box`    | `NSStackView` / `UIStackView`    | `direction` (`column`\|`row`), `gap`, `padding`, `align` (`start`\|`center`\|`end`\|`fill`), `background`, `radius` |
-| `scroll` | `NSScrollView` / `UIScrollView` around a column | `gap`, `padding`, `align`, `background`, `radius`. Has no size of its own: give it `grow` or `height` |
+| `scroll` | `NSScrollView` / `UIScrollView` / `ScrollView` around a column (`direction="row"`: a row, scrolling horizontally) | `direction`, `gap`, `padding`, `align`, `background`, `radius`. Has no size of its own: give it `grow` or `height` |
 | `text`   | `NSTextField` label / `UILabel`  | `size`, `weight`, `color` (`#hex`, `secondary`, `accent`, `label`); its text is all the text inside it      |
 | `button` | `NSButton` / `UIButton`          | `disabled`; `onclick`                                                                                        |
 | `input`  | `NSTextField` / `UITextField`    | `value`, `placeholder`, `type` (`password` hides the text; `email` gets the email keyboard on iOS/Android); `oninput` (`e.currentTarget.value`), `onsubmit` (Return) |
@@ -333,7 +333,7 @@ inside it, gives the list all the remaining height. Bare text inside a `box` bec
   attributes above.
 - Not allowed by Svelte with a custom renderer: `bind:` on elements (use `value` + `oninput`),
   transitions and animations, `{@html}`, `<svelte:window>`/`<svelte:head>`, and the legacy `on:` directive.
-- No hot reload, no horizontal scrolling, lists are not virtualized, no accessibility work yet.
+- No hot reload, lists are not virtualized, no accessibility work yet.
 - `fetch` and `WebSocket` carry text only (UTF-8): no `Blob`, `ArrayBuffer`, `FormData` or binary
   messages, and no `AbortController`. Enough for a JSON API and a chat socket. No cookies either:
   responses' `Set-Cookie` is ignored on every platform, so send tokens yourself (`Authorization`). Plain `http://` and
@@ -352,7 +352,7 @@ inside it, gives the list all the remaining height. Bare text inside a `box` bec
 
 ## Possible next steps
 
-1. Horizontal `scroll`, bundled image assets (today: data/http/file URLs), a `select` (`NSPopUpButton` / `UIMenu`).
+1. Bundled image assets (today: data/http/file URLs), a `select` (`NSPopUpButton` / `UIMenu`).
 2. Binary bodies for `fetch` (`arrayBuffer()`, uploads) and `AbortController`.
 3. Hot reload: watch `js/dist/app.js`, then re-create the `JSContext` and root view.
 4. Windows: WinUI 3 in C#, with a JavaScript engine such as Jint or ClearScript.

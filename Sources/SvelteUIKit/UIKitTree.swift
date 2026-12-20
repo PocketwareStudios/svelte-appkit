@@ -5,7 +5,8 @@ import UIKit
 /// The iOS view layer: one UIKit view per node id (see SvelteNativeCore/NativeOps.swift).
 ///
 /// - `root` (id 0) and `box`: UIStackView — direction, gap, padding, align, background, radius
-/// - `scroll`: UIScrollView around a column stack — gap, padding, align (needs grow or height)
+/// - `scroll`: UIScrollView around a column stack — direction (`row`: scrolls horizontally), gap, padding,
+///   align (needs grow or height)
 /// - `text` / `label`: UILabel (wrapping) — size, weight, color
 /// - `button`: UIButton (gray configuration) — disabled; fires `click`
 /// - `input`: UITextField — value, placeholder, type (`password`, `email`); fires `input` and
@@ -196,6 +197,7 @@ final class UIKitTree: NativeTree {
 			switch name {
 			case "direction":
 				stack.axis = value.string == "row" ? .horizontal : .vertical
+				(view as? ScrollBox)?.setHorizontal(value.string == "row")
 				applyAlignment(id, stack)
 				applyGrow(stack)
 			case "gap": stack.spacing = value.number ?? 0
@@ -410,9 +412,12 @@ final class ImageBox: UIImageView {
 	required init?(coder: NSCoder) { fatalError("not used") }
 }
 
-/// `scroll`: a vertical UIScrollView whose content is a column stack as wide as the scroll view.
+/// `scroll`: a UIScrollView whose content is a stack as wide as the scroll view (vertical scroll) or,
+/// with `direction="row"`, as tall as it (horizontal scroll).
 final class ScrollBox: UIScrollView {
 	let column = UIStackView()
+	/// Ties the content to the scroll view across the scrolling axis.
+	private var extent: NSLayoutConstraint!
 
 	init() {
 		super.init(frame: .zero)
@@ -421,13 +426,24 @@ final class ScrollBox: UIScrollView {
 		column.alignment = .fill
 		column.translatesAutoresizingMaskIntoConstraints = false
 		addSubview(column)
+		extent = column.widthAnchor.constraint(equalTo: frameLayoutGuide.widthAnchor)
 		NSLayoutConstraint.activate([
 			column.topAnchor.constraint(equalTo: contentLayoutGuide.topAnchor),
 			column.bottomAnchor.constraint(equalTo: contentLayoutGuide.bottomAnchor),
 			column.leadingAnchor.constraint(equalTo: contentLayoutGuide.leadingAnchor),
 			column.trailingAnchor.constraint(equalTo: contentLayoutGuide.trailingAnchor),
-			column.widthAnchor.constraint(equalTo: frameLayoutGuide.widthAnchor)
+			extent
 		])
+	}
+
+	func setHorizontal(_ horizontal: Bool) {
+		extent.isActive = false
+		extent = horizontal
+			? column.heightAnchor.constraint(equalTo: frameLayoutGuide.heightAnchor)
+			: column.widthAnchor.constraint(equalTo: frameLayoutGuide.widthAnchor)
+		extent.isActive = true
+		alwaysBounceVertical = !horizontal
+		alwaysBounceHorizontal = horizontal
 	}
 
 	required init?(coder: NSCoder) { fatalError("not used") }

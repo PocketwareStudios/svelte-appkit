@@ -25,6 +25,8 @@ import android.view.ViewOutlineProvider
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -42,7 +44,7 @@ import kotlin.math.roundToInt
  * and AppKitTree.swift, with the same elements and attributes (see the README).
  *
  * - `root` (id 0) and `box`: [BoxLayout] (a LinearLayout); `grow` is the child's layout weight
- * - `scroll`: [ScrollBox], a ScrollView around a column
+ * - `scroll`: [ScrollBox], a ScrollView around a column (`direction="row"`: a HorizontalScrollView)
  * - `text` / `label`: TextView; `button`: Button; `input`: EditText
  * - `slider`: [NodeSlider] (SeekBar); `toggle`: [NodeSwitch] (Switch); `img`: [ImageBox] (ImageView)
  *
@@ -246,6 +248,7 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
             when (name) {
                 "direction" -> {
                     stack.orientation = if (value.string == "row") LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+                    (view as? ScrollBox)?.setHorizontal(value.string == "row")
                     layoutChildren(stack)
                 }
                 "gap" -> stack.gap = dp(value.number ?: 0.0)
@@ -384,7 +387,7 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
                 if (view.isPassword) " \"${"•".repeat(view.text.length)}\" password" else " \"${view.text}\""
             )
             is TextView -> out.append(" \"${view.text}\"")
-            is ScrollBox -> out.append(" content ${toDp(view.column.height)} at ${toDp(view.scrollY)}")
+            is ScrollBox -> out.append(" content ${toDp(view.contentLength)} at ${toDp(view.offset)}")
         }
         out.append('\n')
         val stack = view as? BoxLayout ?: (view as? ScrollBox)?.column ?: return
@@ -449,12 +452,43 @@ class BoxLayout(context: Context) : LinearLayout(context) {
     }
 }
 
-/** `scroll`: a vertical ScrollView whose content is a column as wide as the scroll view. */
-class ScrollBox(context: Context) : ScrollView(context) {
+/**
+ * `scroll`: a ScrollView whose content is a column as wide as the scroll view, or with
+ * `direction="row"` a HorizontalScrollView whose content is a row as tall as it. The two scrollers
+ * are swapped in one FrameLayout, with the same [column] moved between them.
+ */
+class ScrollBox(context: Context) : FrameLayout(context) {
     val column = BoxLayout(context)
+    private val vertical = ScrollView(context)
+    private val horizontal = HorizontalScrollView(context)
+    private var isHorizontal = false
 
     init {
-        addView(column, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        setHorizontal(false)
+    }
+
+    fun setHorizontal(on: Boolean) {
+        isHorizontal = on
+        val (old, next) = if (on) vertical to horizontal else horizontal to vertical
+        old.removeAllViews()
+        removeView(old)
+        if (next.parent == null) addView(next, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        next.addView(
+            column,
+            if (on) LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT)
+            else LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+        )
+    }
+
+    /** How far the content is scrolled along the scrolling axis, in pixels. */
+    val offset get() = if (isHorizontal) horizontal.scrollX else vertical.scrollY
+
+    /** The content's length along the scrolling axis, in pixels. */
+    val contentLength get() = if (isHorizontal) column.width else column.height
+
+    fun scrollToEnd() {
+        if (isHorizontal) horizontal.scrollTo(column.width - horizontal.width, 0)
+        else vertical.scrollTo(0, column.height - vertical.height)
     }
 }
 

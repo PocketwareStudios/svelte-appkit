@@ -14,9 +14,14 @@ declare module 'svelte/elements' {
 	}
 
 	export interface SvelteHTMLElements {
-		/** A vertically scrolling column. Give it `grow` or a `height`: it has no size of its own. */
+		/**
+		 * A scrolling column, or with `direction="row"` a horizontally scrolling row. Give it `grow`
+		 * or a `height`: it has no size of its own.
+		 */
 		scroll: NativeLayout & {
 			children?: import('svelte').Snippet;
+			/** `column` (default, scrolls vertically) or `row` (scrolls horizontally) */
+			direction?: 'row' | 'column';
 			gap?: number;
 			padding?: number;
 			align?: 'start' | 'center' | 'end' | 'fill';

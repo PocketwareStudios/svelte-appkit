@@ -7,7 +7,8 @@ import SvelteNativeCore
 /// Elements:
 /// - `root`: the window's content (id 0), a vertical stack
 /// - `box`: NSStackView — direction, gap, padding, align, grow, width, height, background, radius
-/// - `scroll`: NSScrollView around a column stack — gap, padding, align (needs grow or height)
+/// - `scroll`: NSScrollView around a column stack — direction (`row`: scrolls horizontally), gap, padding,
+///   align (needs grow or height)
 /// - `text`: label — size, weight, color, grow
 /// - `button`: NSButton — disabled, grow; fires `click`
 /// - `input`: NSTextField — value, placeholder, type (`password`: a secure cell), grow, width; fires
@@ -25,6 +26,9 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 	private var crossAlign: [Int: String] = [:]
 	/// The constraint making a child fill its stack's cross axis, by child id.
 	private var fillConstraints: [Int: NSLayoutConstraint] = [:]
+	/// A scroll's constraint tying its document to the clip view across the scrolling axis (the width
+	/// of a vertical scroll, the height of a horizontal one).
+	private var scrollExtents: [Int: NSLayoutConstraint] = [:]
 	private var ids: [ObjectIdentifier: Int] = [:]
 	/// Set by main.swift once the JS runtime exists (events go back through it).
 	var onEvent: ((Int, String, [String: Any]) -> Void)?
@@ -57,10 +61,12 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 			column.translatesAutoresizingMaskIntoConstraints = false
 			scroll.documentView = column
 			let clip = scroll.contentView
+			let extent = column.widthAnchor.constraint(equalTo: clip.widthAnchor)
+			scrollExtents[id] = extent
 			NSLayoutConstraint.activate([
 				column.topAnchor.constraint(equalTo: clip.topAnchor),
 				column.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
-				column.widthAnchor.constraint(equalTo: clip.widthAnchor)
+				extent
 			])
 			ids[ObjectIdentifier(column)] = id // so its children find their parent's id
 			view = scroll
@@ -123,6 +129,7 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		kinds[id] = nil
 		crossAlign[id] = nil
 		fillConstraints[id] = nil
+		scrollExtents[id] = nil
 		grows.remove(id)
 		sizeConstraints[id] = nil
 	}
@@ -212,6 +219,7 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 			switch name {
 			case "direction":
 				stack.orientation = string == "row" ? .horizontal : .vertical
+				if let scroll = view as? NSScrollView { setScrollAxis(id, scroll, horizontal: string == "row") }
 				layoutCrossAxis(id)
 			case "gap": stack.spacing = number ?? 0
 			case "padding":
@@ -275,6 +283,21 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 			}
 		default: break
 		}
+	}
+
+	/// A scroll scrolls along its stack's axis: `direction="row"` makes it a horizontal scroll, whose
+	/// document is as tall as the clip view and as wide as its content.
+	private func setScrollAxis(_ id: Int, _ scroll: NSScrollView, horizontal: Bool) {
+		guard let column = scroll.documentView else { return }
+		let clip = scroll.contentView
+		scrollExtents[id]?.isActive = false
+		let extent = horizontal
+			? column.heightAnchor.constraint(equalTo: clip.heightAnchor)
+			: column.widthAnchor.constraint(equalTo: clip.widthAnchor)
+		extent.isActive = true
+		scrollExtents[id] = extent
+		scroll.hasVerticalScroller = !horizontal
+		scroll.hasHorizontalScroller = horizontal
 	}
 
 	/// Loads `src` into the image box, then fires `load` (with the natural size, in pixels) or `error`.
