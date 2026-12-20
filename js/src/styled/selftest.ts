@@ -25,8 +25,17 @@ function view(text: string) {
 	return { line, x, width, height, background: /background (#\w+)/.exec(line)?.[1], border: /border ([\d.]+) (#\w+)/.exec(line)?.slice(1) };
 }
 
+/** Android delivers the change later: waits for the outer box (surface 50 or 950) to follow. */
+async function appearance(name: 'light' | 'dark') {
+	ok(test('appearance', name), `no ${name} appearance`);
+	const background = name === 'light' ? ' background #fcfcfc' : ' background #121212';
+	const isDone = () => test<string>('tree').split('\n')[1].endsWith(background);
+	for (let i = 0; i < 50 && !isDone(); i++) await new Promise<void>((resolve) => setTimeout(resolve, 100));
+	ok(isDone(), `the app didn't turn ${name}`);
+}
+
 async function run() {
-	test('appearance', 'light');
+	await appearance('light');
 	await step('1-light');
 	const filled = view('Filled 0');
 	ok(filled.background, 'the filled button has no background');
@@ -40,7 +49,15 @@ async function run() {
 	ok(view('Bigger').height > view('Inherits').height, 'text-2xl on its own class');
 	ok(view('Attribute wins').height > view('Bigger').height, 'the size attribute beats the class');
 	const inputs = tree.split('\n').filter((l) => l.includes('<input>')).map((l) => l.trim());
-	ok(inputs[0].startsWith('<input> [16,') && inputs[0].includes(' 408×'), `styled inputs line up with the card (${inputs[0]})`);
+	const across = (line: string) => /\[(\d+),\d+ (\d+)×/.exec(line)?.slice(1).join();
+	const cardLine = tree.split('\n').find((l) => l.includes('<box>') && l.includes('border 1.0')) ?? '';
+	ok(across(inputs[0]) === across(cardLine), `styled inputs line up with the card (${inputs[0]})`);
+	// The card hugs its content: 16 of padding above the first child and below the last (+1 for rounding).
+	const lines = tree.split('\n');
+	const rows = lines.slice(lines.indexOf(cardLine) + 1).filter((l) => /^      <box>/.test(l));
+	const [, y, height] = (/,(\d+) \d+×(\d+)\]/.exec(rows[1]) ?? []).map(Number);
+	const bottom = view('A card with a border') && Number(/×(\d+)\]/.exec(cardLine)?.[1]) - y - height;
+	ok(Math.abs(bottom - 16) <= 1, `no extra space at the end of the card (${bottom})`);
 	const [left, right] = [view('Left'), view('Right')];
 	ok(right.x - left.x > 250, `justify-between spreads (${left.x}, ${right.x})`);
 	const card = tree.split('\n').find((l) => l.includes('border 1.0') && l.includes('<box>')) ?? '';
@@ -53,14 +70,13 @@ async function run() {
 	ok(tree.includes('"Alice" background') && tree.includes('"••••••" password background'), 'typed text shows in the styled inputs');
 
 	// Same views, other colors: the host switches by itself.
-	test('appearance', 'dark');
+	await appearance('dark');
 	await step('2-dark');
 	const darkCard = tree.split('\n').find((l) => l.includes('border 1.0') && l.includes('<box>')) ?? '';
 	ok(darkCard && darkCard !== card, 'the card changes color in dark mode');
 	ok(view('Tonal').background !== undefined, 'tonal in dark mode');
 
-	test('appearance', 'light');
-	await settle();
+	await appearance('light');
 	ok(test('hover', 'Filled 0'), 'no button to hover');
 	await step('3-hover');
 	ok(/hover/.test(view('Filled 0').line), 'the hover color shows');
@@ -77,6 +93,7 @@ async function run() {
 	const beforeLine = before.findIndex((l) => l.includes('"Inherits"'));
 	ok(toggled[inherits - 1] !== before[beforeLine - 1], 'the box repaints when its class changes');
 
+	test('appearance', 'auto');
 	log += failures.length ? `FAIL\n${failures.join('\n')}\n` : 'PASS\n';
 	test('finish', log);
 }

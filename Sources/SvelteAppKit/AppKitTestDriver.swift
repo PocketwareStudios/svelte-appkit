@@ -98,8 +98,8 @@ final class AppKitTestDriver: SelfTestDriver {
 		return true
 	}
 
-	func setDark(_ dark: Bool) -> Bool {
-		window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+	func setAppearance(_ name: String) -> Bool {
+		window.appearance = name == "auto" ? nil : NSAppearance(named: name == "dark" ? .darkAqua : .aqua)
 		return true
 	}
 

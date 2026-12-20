@@ -1,9 +1,11 @@
 package dev.svelteappkit
 
 import android.app.Activity
+import android.app.UiModeManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Rect
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -57,6 +59,8 @@ class SelfTest(
             "scrollMetrics" -> scrollView()?.let {
                 "{\"visible\":${it.height / density},\"content\":${it.column.height / density}}"
             } ?: ""
+            "appearance" -> setAppearance(text)
+            "hover" -> hover(text)
             "snapshot" -> { snapshot(File(dir, "$text.png")); true }
             "finish" -> {
                 File(dir, "tree.txt").writeText(text)
@@ -83,6 +87,26 @@ class SelfTest(
     private fun clickButton(title: String): Boolean {
         val button = controls<Button>().firstOrNull { it !is CompoundButton && it.text.toString() == title } ?: return false
         return button.performClick()
+    }
+
+    /** `dark`, `light` or `auto` (the system's), for this app only. Arrives as a configuration change. */
+    private fun setAppearance(name: String): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+        activity.getSystemService(UiModeManager::class.java).setApplicationNightMode(
+            when (name) {
+                "dark" -> UiModeManager.MODE_NIGHT_YES
+                "light" -> UiModeManager.MODE_NIGHT_NO
+                else -> UiModeManager.MODE_NIGHT_AUTO
+            }
+        )
+        return true
+    }
+
+    /** A finger on the button with this title ("" = none). */
+    private fun hover(title: String): Boolean {
+        val buttons = controls<Button>().filter { it !is CompoundButton }
+        for (button in buttons) button.isPressed = button.text.toString() == title
+        return title.isEmpty() || buttons.any { it.text.toString() == title }
     }
 
     private fun type(text: String): Boolean {

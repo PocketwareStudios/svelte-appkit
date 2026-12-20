@@ -30,7 +30,7 @@ export type Op =
 declare global {
 	// Installed by the host (JSRuntime.swift, JSRuntime.kt).
 	var __native:
-		| { apply(ops: Op[]): void; /** The host draws every NativeStyle attribute (so far: macOS). */ styles?: boolean; /** Self-test driver (js/src/selftest.ts). */ test?(command: string, arg: string | number): unknown }
+		| { apply(ops: Op[]): void; /** Self-test driver (js/src/selftest.ts). */ test?(command: string, arg: string | number): unknown }
 		| undefined;
 	// Called by the host when a native view fires an event.
 	var __dispatch: (id: number, type: string, payload?: Record<string, unknown>) => void;
@@ -121,8 +121,6 @@ function touch(parent: RNode | null) {
 // ── Styles ───────────────────────────────────────────────────────────────
 
 const INHERITED = ['color', 'size', 'weight', 'textAlign'] as const;
-/** Style attributes every host understands; the others need `__native.styles`. */
-const BASIC = new Set(['direction', 'gap', 'padding', 'align', 'grow', 'width', 'height', 'size', 'weight']);
 
 const isOn = (value: unknown) => value != null && value !== false;
 
@@ -146,14 +144,8 @@ function styleAttributes(node: RNode): Record<string, unknown> {
 			for (const key of INHERITED) style[key] ??= inherited[key];
 		}
 	}
-	if (globalThis.__native?.styles) {
-		// Drawn by the class instead of the system: background, border and padding replace the bezel.
-		if (control && ['background', 'borderWidth', 'padding'].some((key) => style[key] !== undefined)) style.bezel = false;
-	} else {
-		for (const key of Object.keys(style)) {
-			if (!BASIC.has(key) || (control && key !== 'grow') || typeof style[key] === 'string' && key === 'padding') delete style[key];
-		}
-	}
+	// Drawn by the class instead of the system: background, border and padding replace the bezel.
+	if (control && ['background', 'borderWidth', 'padding'].some((key) => style[key] !== undefined)) style.bezel = false;
 	// The element's own attributes win.
 	for (const key of Object.keys(style)) if (style[key] === undefined || node.attrs.has(key)) delete style[key];
 	return style;

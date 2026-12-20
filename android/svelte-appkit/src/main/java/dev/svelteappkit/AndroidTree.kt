@@ -1,15 +1,14 @@
 package dev.svelteappkit
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.ColorFilter
-import android.graphics.Outline
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
-import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.text.Editable
@@ -21,7 +20,6 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.ViewOutlineProvider
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
@@ -46,6 +44,9 @@ import kotlin.math.roundToInt
  * - `text` / `label`: TextView; `button`: Button; `input`: EditText
  * - `slider`: [NodeSlider] (SeekBar); `toggle`: [NodeSwitch] (Switch); `img`: [ImageBox] (ImageView)
  *
+ * With a styling engine, `class` adds the attributes of NativeStyle (packages/svelte-appkit/src/style.d.ts):
+ * see [Paint] for how they are drawn.
+ *
  * Sizes from JS (gap, padding, width, ...) are dp; text sizes are sp.
  */
 class AndroidTree(private val context: Context, root: BoxLayout) {
@@ -55,8 +56,7 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
     private val grows = HashSet<Int>()
     private val widths = HashMap<Int, Int>()
     private val heights = HashMap<Int, Int>()
-    private val backgrounds = HashMap<Int, Pair<Int?, Float>>()
-    private val fonts = HashMap<Int, Pair<Float, Int>>()
+    private val paints = HashMap<Int, Paint>()
 
     /** Set once the JS runtime exists (events go back through it). */
     var onEvent: ((Int, String, Map<String, Any?>) -> Unit)? = null
@@ -65,6 +65,26 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
         views[0] = root
         kinds[0] = "root"
         ids[root] = 0
+        root.onThemeChange = ::applyTheme
+    }
+
+    /**
+     * The system switched between light and dark, and the activity handles it itself (`uiMode` in its
+     * `configChanges`): every view resolves its colors again, the system's included.
+     */
+    private fun applyTheme() {
+        for (paint in paints.values) paint.apply()
+        paintScreen()
+    }
+
+    /** The outer box stops at the system bars: its background continues behind them. */
+    private fun paintScreen() {
+        val only = if (root.childCount == 1) ids[root.getChildAt(0)]?.let { paints[it] } else null
+        val color = only?.background?.let { context.resolveColor(it) }
+        if (color != null) root.setBackgroundColor(color)
+        else root.background = context.obtainStyledAttributes(intArrayOf(android.R.attr.windowBackground)).let { a ->
+            a.getDrawable(0).also { a.recycle() }
+        }
     }
 
     val root: BoxLayout get() = views[0] as BoxLayout
@@ -101,15 +121,8 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
     private fun create(id: Int, kind: String) {
         val view: View = when (kind) {
             "scroll" -> ScrollBox(context).also { ids[it.column] = id }
-            "text", "label" -> TextView(context).apply {
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, DEFAULT_TEXT_SP)
-                setTextColor(themeColor(android.R.attr.textColorPrimary))
-            }
-            "button" -> Button(context).apply {
-                isAllCaps = false
-                minWidth = 0
-                minimumWidth = 0
-                setPadding(dp(14.0), paddingTop, dp(14.0), paddingBottom)
+            "text", "label" -> TextView(context)
+            "button" -> newButton(context).apply {
                 setOnClickListener { onEvent?.invoke(id, "click", emptyMap()) }
             }
             "img" -> ImageBox(context)
@@ -143,6 +156,7 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
         views[id] = view
         kinds[id] = kind
         ids[view] = id
+        paints[id] = Paint(context, view).also { if (kind == "text" || kind == "label") it.apply() }
     }
 
     private fun release(id: Int) {
@@ -154,8 +168,7 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
         grows.remove(id)
         widths.remove(id)
         heights.remove(id)
-        backgrounds.remove(id)
-        fonts.remove(id)
+        paints.remove(id)
     }
 
     private fun setText(id: Int, text: String) {
@@ -174,6 +187,7 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
             }
         }
         layoutChildren(stack)
+        if (id == 0) paintScreen()
     }
 
     /**
@@ -232,12 +246,21 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
                 if (n == null) map.remove(id) else map[id] = dp(n)
                 return relayoutParent(view)
             }
-            "background", "radius" -> {
-                val (color, radius) = backgrounds[id] ?: (null to 0f)
-                val next = if (name == "background") (value.string?.let { color(it) } to radius)
-                else (color to dp(value.number ?: 0.0).toFloat())
-                backgrounds[id] = next
-                applyBackground(view, next.first, next.second)
+            "background", "hoverBackground", "borderColor", "borderWidth", "radius" -> {
+                val paint = paints[id] ?: return
+                when (name) {
+                    "background" -> paint.background = value.string
+                    "hoverBackground" -> paint.hoverBackground = value.string
+                    "borderColor" -> paint.borderColor = value.string
+                    "borderWidth" -> paint.borderWidth = value.number ?: 0.0
+                    "radius" -> paint.radius = value.number ?: 0.0
+                }
+                paint.paint()
+                if (name == "background" && view.parent === root) paintScreen()
+                return
+            }
+            "opacity" -> {
+                view.alpha = value.number?.toFloat() ?: 1f
                 return
             }
         }
@@ -249,7 +272,11 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
                     layoutChildren(stack)
                 }
                 "gap" -> stack.gap = dp(value.number ?: 0.0)
-                "padding" -> dp(value.number ?: 0.0).let { stack.setPadding(it, it, it, it) }
+                "padding" -> {
+                    val (top, right, bottom, left) = (value.sides ?: listOf(0.0, 0.0, 0.0, 0.0)).map { dp(it) }
+                    stack.setPadding(left, top, right, bottom)
+                }
+                "justify" -> stack.justify = value.string
                 "align" -> {
                     stack.align = value.string
                     layoutChildren(stack)
@@ -285,48 +312,36 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
                     if (view.text.toString() != text) view.setFromJS(text) // don't move the caret needlessly
                 }
                 "placeholder" -> view.hint = value.string
-                "type" -> view.setKind(value.string ?: "text")
-            }
-            is Button -> if (name == "disabled") view.isEnabled = !value.isOn
-            is TextView -> {
-                var (size, weight) = fonts[id] ?: (DEFAULT_TEXT_SP to 400)
-                when (name) {
-                    "size" -> size = value.number?.toFloat() ?: DEFAULT_TEXT_SP
-                    "weight" -> weight = when (value.string) {
-                        "medium" -> 500
-                        "semibold" -> 600
-                        "bold" -> 700
-                        else -> 400
-                    }
-                    "color" -> {
-                        val c = value.string?.let { color(it) }
-                        if (c != null) view.setTextColor(c) else view.setTextColor(themeColor(android.R.attr.textColorPrimary))
-                        return
-                    }
-                    else -> return
+                "type" -> {
+                    view.setKind(value.string ?: "text")
+                    if (paints[id]?.styled == true) paints[id]?.apply() // the kind resets the font
                 }
-                fonts[id] = size to weight
-                view.setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
-                view.typeface = Typeface.create(Typeface.DEFAULT, weight, false)
+                else -> setTextStyle(id, name, value)
             }
+            is Button -> if (name == "disabled") view.isEnabled = !value.isOn else setTextStyle(id, name, value)
+            is TextView -> setTextStyle(id, name, value)
         }
     }
 
-    private fun applyBackground(view: View, color: Int?, radius: Float) {
-        if (view is ImageBox) {
-            view.setBackgroundColor(color ?: 0)
-        } else if (color != null) {
-            view.background = GradientDrawable().apply {
-                setColor(color)
-                cornerRadius = radius
+    private fun setTextStyle(id: Int, name: String, value: AttrValue) {
+        val paint = paints[id] ?: return
+        when (name) {
+            "bezel" -> paint.styled = value.string != null && !value.isOn
+            "padding" -> paint.padding = value.sides ?: if (paint.padding == null) null else listOf(0.0, 0.0, 0.0, 0.0)
+            "color" -> paint.color = value.string
+            "placeholderColor" -> paint.placeholderColor = value.string
+            "size" -> paint.size = value.number?.toFloat()
+            "textAlign" -> paint.textAlign = value.string
+            "weight" -> paint.weight = when (value.string) {
+                null -> null
+                "medium" -> 500
+                "semibold" -> 600
+                "bold" -> 700
+                else -> 400
             }
-        } else if (radius == 0f) {
-            view.background = null
+            else -> return
         }
-        view.outlineProvider = object : ViewOutlineProvider() {
-            override fun getOutline(v: View, outline: Outline) = outline.setRoundRect(0, 0, v.width, v.height, radius)
-        }
-        view.clipToOutline = radius > 0
+        paint.apply()
     }
 
     /** Loads `src`, then fires `load` (natural size in pixels) or `error`. Stale loads are dropped. */
@@ -351,22 +366,6 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
         }
     }
 
-    private fun color(value: String): Int? = when (value) {
-        "secondary" -> themeColor(android.R.attr.textColorSecondary)
-        "accent" -> themeColor(android.R.attr.colorAccent)
-        "label" -> themeColor(android.R.attr.textColorPrimary)
-        else -> parseHexColor(value)
-    }
-
-    private fun themeColor(attr: Int): Int {
-        val a = context.obtainStyledAttributes(intArrayOf(attr))
-        try {
-            return a.getColor(0, 0)
-        } finally {
-            a.recycle()
-        }
-    }
-
     // MARK: debug
 
     /** The view tree as indented text, `<kind> [x,y w×h] ...` per line in dp (used by the self-test). */
@@ -386,6 +385,7 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
             is TextView -> out.append(" \"${view.text}\"")
             is ScrollBox -> out.append(" content ${toDp(view.column.height)} at ${toDp(view.scrollY)}")
         }
+        out.append(ids[view]?.let { paints[it]?.describe() } ?: "")
         out.append('\n')
         val stack = view as? BoxLayout ?: (view as? ScrollBox)?.column ?: return
         for (i in 0 until stack.childCount) describe(stack.getChildAt(i), depth + 1, out)
@@ -403,6 +403,10 @@ class AttrValue(raw: Any?) {
     private val raw: Any? = if (raw == JSONObject.NULL) null else raw
     val isOn: Boolean get() = raw != null && raw != false
     val number: Double? get() = (raw as? Number)?.toDouble() ?: (raw as? String)?.toDoubleOrNull()
+    /** `padding`: one number, or "top right bottom left". */
+    val sides: List<Double>?
+        get() = number?.let { listOf(it, it, it, it) }
+            ?: (raw as? String)?.split(" ")?.mapNotNull { it.toDoubleOrNull() }?.takeIf { it.size == 4 }
     val string: String? get() = raw?.let { if (it is Double && it == Math.floor(it)) it.toLong().toString() else it.toString() }
 }
 
@@ -433,6 +437,52 @@ class BoxLayout(context: Context) : LinearLayout(context) {
             dividerDrawable = if (value > 0) GapDrawable(value) else null
             showDividers = if (value > 0) SHOW_DIVIDER_MIDDLE else SHOW_DIVIDER_NONE
         }
+
+    /** Where the children go when none of them grows: `start`, `center`, `end` or `between`. */
+    var justify: String? = null
+        set(value) {
+            field = value
+            updateGravity()
+        }
+
+    override fun setOrientation(orientation: Int) {
+        super.setOrientation(orientation)
+        updateGravity()
+    }
+
+    private fun updateGravity() {
+        val row = orientation == HORIZONTAL
+        gravity = when (justify) {
+            "center" -> if (row) Gravity.CENTER_HORIZONTAL else Gravity.CENTER_VERTICAL
+            "end" -> if (row) Gravity.END else Gravity.BOTTOM
+            else -> Gravity.START or Gravity.TOP
+        }
+    }
+
+    /** `between`: the free space goes in the gaps, in equal parts. */
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        if (justify != "between" || childCount < 2) return
+        val row = orientation == HORIZONTAL
+        val last = getChildAt(childCount - 1)
+        val free = if (row) width - paddingRight - last.right else height - paddingBottom - last.bottom
+        if (free <= 0) return
+        for (i in 1 until childCount) {
+            val shift = free * i / (childCount - 1)
+            if (row) getChildAt(i).offsetLeftAndRight(shift) else getChildAt(i).offsetTopAndBottom(shift)
+        }
+    }
+
+    /** On the root: the configuration changed to the other theme (light or dark). */
+    var onThemeChange: (() -> Unit)? = null
+    private var wasDark = context.isDark()
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (context.isDark() == wasDark) return
+        wasDark = !wasDark
+        onThemeChange?.invoke()
+    }
 
     init {
         orientation = VERTICAL

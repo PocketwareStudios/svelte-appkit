@@ -13,13 +13,6 @@ public protocol NativeTree: AnyObject {
 	func release(_ id: Int)
 	/// The view tree as indented text: `<kind> [x,y w×h] "text"` per line (used by the self-test).
 	func describe() -> String
-	/// Draws every attribute of a NativeStyle (packages/svelte-appkit/src/style.d.ts). When false, the
-	/// renderer sends only the layout and text size that all view layers know.
-	var supportsStyles: Bool { get }
-}
-
-extension NativeTree {
-	public var supportsStyles: Bool { false }
 }
 
 extension NativeTree {

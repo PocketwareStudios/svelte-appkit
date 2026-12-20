@@ -42,8 +42,6 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		ids[ObjectIdentifier(root)] = 0
 	}
 
-	var supportsStyles: Bool { true }
-
 	// MARK: - Operations
 
 	/// The stack holding a container's children: the view itself for a box, the document of a scroll.

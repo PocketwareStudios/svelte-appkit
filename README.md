@@ -243,7 +243,7 @@ and signing certificate SHA-1. Credential Manager only signs in: no access token
 services). Offline, Google's sheet still lists the accounts but answers with a cancel; the module
 checks the connection and rejects with `network` instead. The demo registers it with `--es googleClientId <id>`.
 
-### Styling with Skeleton (optional, macOS only so far)
+### Styling with Skeleton (optional)
 
 A styling engine gives `class` a meaning. The first one is [Skeleton](https://www.skeleton.dev): its
 themes, presets and component classes, and the Tailwind utilities they build on.
@@ -274,15 +274,19 @@ export default defineConfig({ plugins: [svelteAppKit({ style: skeleton({ theme: 
   draw (font family, line height and transitions are dropped quietly). `w-full` does nothing: a
   column's children already fill it, and in a row use `grow`.
 - Skeleton's Svelte components (Tabs, Dialog, ...) need a DOM: only its classes work here.
-- On **iOS and Android** only the layout and text size of a class apply for now; colors, borders,
-  buttons and inputs keep the system's look.
+- The same on macOS, iOS and Android, light and dark: the hosts follow the system's theme by themselves.
+  Without a pointer, the `hover:` color shows while a button is pressed. The outer box's background
+  continues behind a phone's status bar. Skeleton's sizes are made for a pointer: on phones, give
+  buttons and inputs more padding (`btn py-3`).
+- Android: handle `uiMode` in the activity's `configChanges`, as the demo does, or a theme change
+  restarts the app.
 
 **Another engine** is one line in `vite.config.ts`: `style` takes any object with a `load()` that returns
 a module exporting `resolve(classes, element, state)`, which gives plain native values (`NativeStyle` in
 `svelte-appkit/style`). The renderer and the native views don't know where they come from. Class names
 do differ between engines, so keep them in a few components of your own.
 
-Try it with `./run.sh --styled` (`js/src/styled`).
+Try it with `./run.sh --styled`, `ios/run.sh --styled` or `android/run.sh --styled` (`js/src/styled`).
 
 ## Layout of the repo
 
@@ -293,10 +297,10 @@ Try it with `./run.sh --styled` (`js/src/styled`).
 | `Sources/SvelteNativeCore/`  | Shared Swift: JavaScriptCore runtime, the op protocol (`NativeTree`), networking, the self-test bridge |
 | `Sources/SvelteGoogleSignIn/`| Optional: the google native module (`GoogleSignInModule`)                                 |
 | `Sources/SvelteAppKit/`      | macOS library: `SvelteHost`, AppKit views (`AppKitTree.swift`, `Paint.swift`), test driver              |
-| `Sources/SvelteUIKit/`       | iOS library: `SvelteHost`, UIKit views (`UIKitTree.swift`), test driver                  |
+| `Sources/SvelteUIKit/`       | iOS library: `SvelteHost`, UIKit views (`UIKitTree.swift`, `Paint.swift`), test driver                  |
 | `Sources/SvelteAppKitDemo/`  | The macOS demo app                                                                       |
 | `ios/`                       | The iOS demo app; `project.yml` for XcodeGen                                             |
-| `android/svelte-appkit/`     | Android library (Kotlin): `SvelteHost`, QuickJS runtime (`JSRuntime.kt`), Android views (`AndroidTree.kt`), networking (`WebHost.kt`), test driver |
+| `android/svelte-appkit/`     | Android library (Kotlin): `SvelteHost`, QuickJS runtime (`JSRuntime.kt`), Android views (`AndroidTree.kt`, `Paint.kt`), networking (`WebHost.kt`), test driver |
 | `android/svelte-appkit-google/` | Optional Android library: the google native module (Credential Manager)             |
 | `android/app/`               | The Android demo app                                                                     |
 | `tools/test-server.mjs`      | HTTP + WebSocket server for the self-test (no dependencies), with a stand-in for Google's OAuth endpoints |
@@ -393,7 +397,7 @@ inside it, gives the list all the remaining height. Bare text inside a `box` bec
 
 ## Possible next steps
 
-1. Styles on iOS and Android: what `Paint.swift` does, in `UIKitTree.swift` and `AndroidTree.kt`.
+1. More styles: margins, shadows, per-side borders.
 2. Horizontal `scroll`, bundled image assets (today: data/http/file URLs), a `select` (`NSPopUpButton` / `UIMenu`).
 3. Binary bodies for `fetch` (`arrayBuffer()`, uploads) and `AbortController`.
 4. Hot reload: watch `js/dist/app.js`, then re-create the `JSContext` and root view.
