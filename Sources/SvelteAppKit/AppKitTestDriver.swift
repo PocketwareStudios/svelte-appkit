@@ -97,6 +97,12 @@ final class AppKitTestDriver: SelfTestDriver {
 		return true
 	}
 
+	func pick(_ option: String) -> Bool {
+		guard let select = controls(NodeSelect.self).first, select.item(withTitle: option) != nil else { return false }
+		select.selectItem(withTitle: option)
+		return select.sendAction(select.action, to: select.target)
+	}
+
 	func snapshot(to url: URL) {
 		guard let view = window.contentView,
 			  let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }

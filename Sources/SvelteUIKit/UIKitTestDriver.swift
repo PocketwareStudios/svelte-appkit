@@ -100,6 +100,12 @@ final class UIKitTestDriver: SelfTestDriver {
 		return true
 	}
 
+	func pick(_ option: String) -> Bool {
+		guard let select = controls(NodeSelect.self).first, select.options.contains(option) else { return false }
+		select.choose(option)
+		return true
+	}
+
 	func snapshot(to url: URL) {
 		let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
 			window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)

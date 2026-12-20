@@ -11,6 +11,7 @@
 	let textSize = $state(15);
 	let savedSize = $state(15); // set on release (onchange), unlike textSize (oninput)
 	let lockCode = $state('2468');
+	let sortOrder = $state('Newest');
 
 	$effect(() => {
 		const timer = setInterval(() => seconds++, 1000);
@@ -97,6 +98,11 @@
 			onchange={(e) => (savedSize = e.currentTarget.value)}
 			grow
 		/>
+	</box>
+
+	<box direction="row" gap={8} align="center">
+		<text>Sorted: {sortOrder}</text>
+		<select options={['Newest', 'Oldest']} value={sortOrder} onchange={(e) => (sortOrder = e.currentTarget.value)} />
 	</box>
 
 	<!-- The list scrolls; the footer below stays on screen. -->

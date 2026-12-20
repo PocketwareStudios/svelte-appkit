@@ -5,7 +5,7 @@
 // through one synchronous call, `__native.test(command, arg)`, which each platform implements with
 // its own driver (AppKitTestDriver, UIKitTestDriver, SelfTest.kt):
 //
-//   click(title) type(text) submit() flipToggle() scrollToEnd() slide(value) release()  → boolean
+//   click(title) type(text) submit() flipToggle() scrollToEnd() slide(value) release() pick(option)  → boolean
 //   focus(placeholder) → boolean: type/submit/inputValue act on that input ('' = the first one)
 //   inputValue() → string | null      tree() → the native view tree as text (`<kind> [x,y w×h] ...`)
 //   visible(text) → is a label containing text entirely on screen, not clipped by a scroll view?
@@ -26,7 +26,7 @@ import { cancelGoogleSignIn, googleSignInAvailable, signInWithGoogle } from 'sve
 
 type Command =
 	| 'click' | 'focus' | 'type' | 'submit' | 'inputValue' | 'tree' | 'snapshot' | 'visible' | 'scrollMetrics'
-	| 'scrollToEnd' | 'flipToggle' | 'slide' | 'release' | 'finish';
+	| 'scrollToEnd' | 'flipToggle' | 'slide' | 'release' | 'pick' | 'finish';
 
 declare global {
 	var __runSelfTest: (options?: { server?: string; platform?: 'apple' | 'android' }) => void;
@@ -132,6 +132,12 @@ const steps: [name: string, action: () => Promise<void> | void, check: (step: Ch
 		await act('focus', '', 'no input');
 	}, (c) => {
 		c.expect('"•••••" password'); c.expect('"5 digits"'); c.absent('13579');
+	}],
+	// The native pop-up shows the first option; picking one reaches Svelte (onchange) and back.
+	['13-select-picked', async () => {
+		await act('pick', 'Oldest', 'no select with an "Oldest" option');
+	}, (c) => {
+		c.expect('<select>'); c.expect('"Oldest"'); c.expect('"Sorted: Oldest"');
 	}]
 ];
 

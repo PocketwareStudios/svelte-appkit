@@ -16,6 +16,7 @@ import SvelteNativeCore
 /// - `slider`: NSSlider — value, min, max, step, disabled; fires `input` (dragging) and `change` (released)
 /// - `toggle`: NSSwitch — checked, disabled; fires `change` (`checked`)
 /// - `img`: ImageBox (layer-backed) — src, alt, fit, radius, width, height; fires `load` and `error`
+/// - `select`: NodeSelect (NSPopUpButton) — options (JSON array of strings), value, disabled; fires `change` (`value`)
 /// - `label`: bare text inside a box
 final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 	private(set) var views: [Int: NSView] = [:]
@@ -98,6 +99,12 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 				onEvent?(id, "change", ["value": slider.doubleValue])
 			}
 			view = slider
+		case "select":
+			let select = NodeSelect()
+			select.nodeId = id
+			select.target = self
+			select.action = #selector(selectChanged(_:))
+			view = select
 		case "toggle":
 			let toggle = NodeSwitch()
 			toggle.nodeId = id
@@ -251,6 +258,14 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 			case "disabled": toggle.isEnabled = !value.isOn
 			default: break
 			}
+		case let select as NodeSelect:
+			switch name {
+			case "options": select.options = Self.stringArray(string)
+			case "value": select.wanted = string
+			case "disabled": select.isEnabled = !value.isOn
+			default: break
+			}
+			select.sync()
 		case let box as ImageBox:
 			switch name {
 			case "src": loadImage(id, box, value.string)
@@ -356,6 +371,19 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		onEvent?(sender.nodeId, "input", ["value": value])
 	}
 
+	@objc private func selectChanged(_ sender: NodeSelect) {
+		guard let title = sender.titleOfSelectedItem else { return }
+		sender.wanted = title
+		onEvent?(sender.nodeId, "change", ["value": title])
+	}
+
+	/// A JSON array of strings (how the renderer sends a select's `options`).
+	static func stringArray(_ json: String?) -> [String] {
+		guard let data = json?.data(using: .utf8),
+			  let array = try? JSONSerialization.jsonObject(with: data) as? [Any] else { return [] }
+		return array.map { "\($0)" }
+	}
+
 	@objc private func toggleChanged(_ sender: NodeSwitch) {
 		onEvent?(sender.nodeId, "change", ["checked": sender.state == .on])
 	}
@@ -443,6 +471,7 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		var line = String(repeating: "  ", count: depth) + "<\(kind)> [\(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))×\(Int(f.height))]"
 		switch view {
 		case let slider as NSSlider: line += " value \(formatSliderValue(slider.doubleValue))"
+		case let select as NodeSelect: line += " \"\(select.titleOfSelectedItem ?? "")\""
 		case let toggle as NSSwitch: line += toggle.state == .on ? " checked" : " unchecked"
 		case let box as ImageBox: line += " \(box.state)"
 		case let button as NSButton: line += " \"\(button.title)\""
@@ -527,6 +556,27 @@ final class NodeSlider: NSSlider {
 	override func keyDown(with event: NSEvent) {
 		super.keyDown(with: event)
 		onRelease?()
+	}
+}
+
+/// `select`: a pop-up button over the options; `wanted` is the value JS asked for (or the user picked).
+final class NodeSelect: NSPopUpButton {
+	var nodeId = 0
+	var options: [String] = []
+	var wanted: String?
+
+	init() {
+		super.init(frame: .zero, pullsDown: false)
+	}
+
+	required init?(coder: NSCoder) { fatalError("not used") }
+
+	/// Rebuilds the menu and selects `wanted` (the first option when it isn't one).
+	func sync() {
+		removeAllItems()
+		addItems(withTitles: options)
+		if let wanted, options.contains(wanted) { selectItem(withTitle: wanted) }
+		else if !options.isEmpty { selectItem(at: 0) }
 	}
 }
 

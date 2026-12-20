@@ -319,6 +319,7 @@ App.svelte ──► renderer.ts ──batch of ops──► NativeTree.swift �
 | `button` | `NSButton` / `UIButton`          | `disabled`; `onclick`                                                                                        |
 | `input`  | `NSTextField` / `UITextField`    | `value`, `placeholder`, `type` (`password` hides the text; `email` gets the email keyboard on iOS/Android); `oninput` (`e.currentTarget.value`), `onsubmit` (Return) |
 | `slider` | `NSSlider` / `UISlider`          | `value`, `min` (0), `max` (100), `step` (values snap to it), `disabled`; `oninput` while dragging, `onchange` on release (`e.currentTarget.value`) |
+| `select` | `NSPopUpButton` / `UIButton` with a `UIMenu` / `Spinner` | `options` (array of strings), `value` (default: the first option), `disabled`; `onchange` (`e.currentTarget.value`) |
 | `toggle` | `NSSwitch` / `UISwitch`          | `checked`, `disabled`; `onchange` (`e.currentTarget.checked`). Put a `text` next to it as its label |
 | `img`    | layer-backed `NSView` / `UIImageView` | `src` (`data:`, `http(s)://`, `file://`), `alt`, `fit` (`contain`\|`cover`\|`fill`), `radius`; `onload` (`naturalWidth`/`naturalHeight` on `currentTarget`), `onerror` |
 | any      |                                  | `grow` (take the free space along the parent's axis), `width`, `height`                                      |
@@ -352,7 +353,7 @@ inside it, gives the list all the remaining height. Bare text inside a `box` bec
 
 ## Possible next steps
 
-1. Bundled image assets (today: data/http/file URLs), a `select` (`NSPopUpButton` / `UIMenu`).
+1. Bundled image assets (today: data/http/file URLs).
 2. Binary bodies for `fetch` (`arrayBuffer()`, uploads) and `AbortController`.
 3. Hot reload: watch `js/dist/app.js`, then re-create the `JSContext` and root view.
 4. Windows: WinUI 3 in C#, with a JavaScript engine such as Jint or ClearScript.

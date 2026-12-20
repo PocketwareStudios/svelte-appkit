@@ -23,6 +23,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.inputmethod.EditorInfo
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -31,6 +33,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
+import android.widget.Spinner
 import android.widget.Switch
 import android.widget.TextView
 import org.json.JSONArray
@@ -46,7 +49,7 @@ import kotlin.math.roundToInt
  * - `root` (id 0) and `box`: [BoxLayout] (a LinearLayout); `grow` is the child's layout weight
  * - `scroll`: [ScrollBox], a ScrollView around a column (`direction="row"`: a HorizontalScrollView)
  * - `text` / `label`: TextView; `button`: Button; `input`: EditText
- * - `slider`: [NodeSlider] (SeekBar); `toggle`: [NodeSwitch] (Switch); `img`: [ImageBox] (ImageView)
+ * - `select`: [NodeSelect] (Spinner); `slider`: [NodeSlider] (SeekBar); `toggle`: [NodeSwitch] (Switch); `img`: [ImageBox] (ImageView)
  *
  * Sizes from JS (gap, padding, width, ...) are dp; text sizes are sp.
  */
@@ -117,6 +120,9 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
             "img" -> ImageBox(context)
             "slider" -> NodeSlider(context).apply {
                 onInput = { onEvent?.invoke(id, "input", mapOf("value" to it)) }
+                onChange = { onEvent?.invoke(id, "change", mapOf("value" to it)) }
+            }
+            "select" -> NodeSelect(context).apply {
                 onChange = { onEvent?.invoke(id, "change", mapOf("value" to it)) }
             }
             "toggle" -> NodeSwitch(context).apply {
@@ -269,6 +275,11 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
                 "step" -> view.setFromJS(step = value.number ?: 0.0)
                 "disabled" -> view.isEnabled = !value.isOn
             }
+            is NodeSelect -> when (name) {
+                "options" -> view.setOptions(parseOptions(value.string))
+                "value" -> view.setValue(value.string)
+                "disabled" -> view.isEnabled = !value.isOn
+            }
             is NodeSwitch -> when (name) {
                 "checked" -> view.setFromJS(value.isOn)
                 "disabled" -> view.isEnabled = !value.isOn
@@ -381,6 +392,7 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
             .append("<$kind> [${toDp(view.left)},${toDp(view.top)} ${toDp(view.width)}×${toDp(view.height)}]")
         when (view) {
             is NodeSlider -> out.append(" value ${formatSliderValue(view.value)}")
+            is NodeSelect -> out.append(" \"${view.selected ?: ""}\"")
             is NodeSwitch -> out.append(if (view.isChecked) " checked" else " unchecked")
             is ImageBox -> out.append(" ${view.state}")
             is NodeField -> out.append(
@@ -392,6 +404,14 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
         out.append('\n')
         val stack = view as? BoxLayout ?: (view as? ScrollBox)?.column ?: return
         for (i in 0 until stack.childCount) describe(stack.getChildAt(i), depth + 1, out)
+    }
+
+    /** A JSON array of strings (how the renderer sends a select's `options`). */
+    private fun parseOptions(json: String?): List<String> = try {
+        val array = org.json.JSONArray(json ?: "[]")
+        List(array.length()) { array.get(it).toString() }
+    } catch (e: org.json.JSONException) {
+        emptyList()
     }
 
     companion object {
@@ -553,6 +573,56 @@ class NodeSlider(context: Context) : SeekBar(context) {
 
     /** What lifting the finger does. */
     fun release() = listener.onStopTrackingTouch(this)
+}
+
+/** `select`: a Spinner over the options; [onChange] only fires for a pick by the user. */
+class NodeSelect(context: Context) : Spinner(context) {
+    private var options = emptyList<String>()
+    private var wanted: String? = null
+    /** The option on show (what JS asked for, or the first). */
+    var selected: String? = null
+        private set
+    var onChange: ((String) -> Unit)? = null
+
+    init {
+        onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                val picked = options.getOrNull(position) ?: return
+                if (picked == selected) return // the selection sync() made, reported late
+                selected = picked
+                wanted = picked
+                onChange?.invoke(picked)
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+    }
+
+    fun setOptions(options: List<String>) {
+        this.options = options
+        sync()
+    }
+
+    fun setValue(value: String?) {
+        wanted = value
+        sync()
+    }
+
+    /** What the user picking `option` in the dropdown does (the listener reports it). */
+    fun pick(option: String): Boolean {
+        val index = options.indexOf(option)
+        if (index < 0) return false
+        setSelection(index)
+        return true
+    }
+
+    private fun sync() {
+        val index = options.indexOf(wanted).takeIf { it >= 0 } ?: 0
+        selected = options.getOrNull(index)
+        adapter = ArrayAdapter(context, android.R.layout.simple_spinner_item, options).also {
+            it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        }
+        setSelection(index, false)
+    }
 }
 
 /** `toggle`: a Switch whose listener ignores changes that came from JS. */

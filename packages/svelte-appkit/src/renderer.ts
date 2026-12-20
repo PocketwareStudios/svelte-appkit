@@ -10,7 +10,7 @@
  * - containers: `root` (the window), `box` (a stack: direction, gap, padding, align, ...),
  *   `scroll` (a column inside a native scroll view)
  * - labels: `text`, `button` — their text is all the text nodes inside them, joined
- * - leaves: `input`, `img`, `toggle`, `slider`
+ * - leaves: `input`, `img`, `toggle`, `slider`, `select` (its `options` array crosses as a JSON string)
  * Bare text inside a container becomes a native `label`.
  */
 import { createRenderer } from 'svelte/renderer';
@@ -55,7 +55,7 @@ export class RNode {
 
 const CONTAINERS = new Set(['root', 'box', 'scroll']);
 const LABELS = new Set(['text', 'button']);
-const LEAVES = new Set(['input', 'img', 'toggle', 'slider']);
+const LEAVES = new Set(['input', 'img', 'toggle', 'slider', 'select']);
 const warned = new Set<string>();
 
 /** The native kind of an element: unknown tags become boxes (warned once). */
@@ -111,6 +111,9 @@ function touch(parent: RNode | null) {
 	schedule();
 }
 
+/** Attribute values cross as scalars: an array (a select's `options`) becomes a JSON string. */
+const wire = (value: unknown) => (Array.isArray(value) ? JSON.stringify(value) : value);
+
 /** Sends a node (and its subtree) to the native side, once. */
 function ensureNative(node: RNode) {
 	if (node.native) return;
@@ -120,7 +123,7 @@ function ensureNative(node: RNode) {
 		push(['text', node.id, node.data]);
 		return;
 	}
-	for (const [name, value] of node.attrs) push(['attr', node.id, name, value]);
+	for (const [name, value] of node.attrs) push(['attr', node.id, name, wire(value)]);
 	if (isLabel(node)) push(['text', node.id, textContent(node)]);
 	else if (isContainer(node)) push(['children', node.id, nativeChildren(node)]);
 }
@@ -218,7 +221,7 @@ const renderer = createRenderer({
 	hasAttribute: (el: RNode, name: string) => el.attrs.has(name),
 	setAttribute(el: RNode, name: string, value: unknown) {
 		el.attrs.set(name, value);
-		if (el.native) push(['attr', el.id, name, value]);
+		if (el.native) push(['attr', el.id, name, wire(value)]);
 	},
 	removeAttribute(el: RNode, name: string) {
 		el.attrs.delete(name);

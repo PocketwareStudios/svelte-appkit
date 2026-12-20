@@ -7,6 +7,8 @@ import UIKit
 /// - `root` (id 0) and `box`: UIStackView — direction, gap, padding, align, background, radius
 /// - `scroll`: UIScrollView around a column stack — direction (`row`: scrolls horizontally), gap, padding,
 ///   align (needs grow or height)
+/// - `select`: NodeSelect (a UIButton showing a UIMenu) — options (JSON array of strings), value, disabled;
+///   fires `change` (`value`)
 /// - `text` / `label`: UILabel (wrapping) — size, weight, color
 /// - `button`: UIButton (gray configuration) — disabled; fires `click`
 /// - `input`: UITextField — value, placeholder, type (`password`, `email`); fires `input` and
@@ -74,6 +76,10 @@ final class UIKitTree: NativeTree {
 				onEvent?(id, "change", ["value": Double(slider.value)])
 			}, for: [.touchUpInside, .touchUpOutside, .touchCancel])
 			view = slider
+		case "select":
+			let select = NodeSelect()
+			select.onChange = { [unowned self] value in onEvent?(id, "change", ["value": value]) }
+			view = select
 		case "toggle":
 			let toggle = UISwitch()
 			toggle.addAction(UIAction { [unowned self, unowned toggle] _ in
@@ -224,6 +230,17 @@ final class UIKitTree: NativeTree {
 			default: break
 			}
 			slider.value = Float(slider.wanted) // re-clamped to the (possibly new) range
+		case let select as NodeSelect:
+			switch name {
+			case "options":
+				let data = value.string?.data(using: .utf8)
+				let array = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [Any] } ?? []
+				select.options = array.map { "\($0)" }
+			case "value": select.wanted = value.string
+			case "disabled": select.isEnabled = !value.isOn
+			default: break
+			}
+			select.sync()
 		case let toggle as UISwitch:
 			switch name {
 			case "checked": toggle.setOn(value.isOn, animated: toggle.window != nil)
@@ -360,6 +377,7 @@ final class UIKitTree: NativeTree {
 		case let slider as UISlider: line += " value \(formatSliderValue(Double(slider.value)))"
 		case let toggle as UISwitch: line += toggle.isOn ? " checked" : " unchecked"
 		case let box as ImageBox: line += " \(box.state)"
+		case let select as NodeSelect: line += " \"\(select.selected ?? "")\""
 		case let button as UIButton: line += " \"\(button.configuration?.title ?? "")\""
 		case let field as UITextField where field.isSecureTextEntry:
 			line += " \"\(String(repeating: "•", count: field.text?.count ?? 0))\" password"
@@ -410,6 +428,40 @@ final class ImageBox: UIImageView {
 	}
 
 	required init?(coder: NSCoder) { fatalError("not used") }
+}
+
+/// `select`: a button that shows the selected option and opens a menu of the options (the menu
+/// updates the title itself, `changesSelectionAsPrimaryAction`).
+final class NodeSelect: UIButton {
+	var options: [String] = []
+	var wanted: String?
+	var onChange: ((String) -> Void)?
+	private(set) var selected: String?
+
+	init() {
+		super.init(frame: .zero)
+		configuration = .gray()
+		showsMenuAsPrimaryAction = true
+		changesSelectionAsPrimaryAction = true
+	}
+
+	required init?(coder: NSCoder) { fatalError("not used") }
+
+	/// Rebuilds the menu with `wanted` checked (the first option when it isn't one).
+	func sync() {
+		let current = wanted.flatMap { options.contains($0) ? $0 : nil } ?? options.first
+		selected = current
+		menu = UIMenu(children: options.map { title in
+			UIAction(title: title, state: title == current ? .on : .off) { [weak self] _ in self?.choose(title) }
+		})
+	}
+
+	/// What picking an option in the menu does.
+	func choose(_ title: String) {
+		wanted = title
+		selected = title
+		onChange?(title)
+	}
 }
 
 /// `scroll`: a UIScrollView whose content is a stack as wide as the scroll view (vertical scroll) or,
