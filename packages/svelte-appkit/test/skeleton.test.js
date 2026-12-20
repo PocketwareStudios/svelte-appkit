@@ -97,11 +97,11 @@ test('scan and warnings', async () => {
 	const dir = mkdtempSync(join(root, '.test-'));
 	try {
 		mkdirSync(join(dir, 'src'));
-		writeFileSync(join(dir, 'src/A.svelte'), `<script>let { on, mode } = $props(); const look = 'preset-tonal';</script>
+		writeFileSync(join(dir, 'src/A.svelte'), `<script>let { on, mode } = $props(); // the theme's color\nconst look = 'preset-tonal', size = 'p-3 gap-1';</script>
 			<box class="card md:p-8 nope {on ? 'p-4' : 'p-2'}"><box class={['gap-2', mode === 'row' && 'flex-row', { 'mt-4': on }]} class:grid={on} /></box>`);
 		const { candidates, used } = scan([join(dir, 'src')]);
 		assert.deepEqual([...used.keys()].sort(), ['card', 'flex-row', 'gap-2', 'grid', 'md:p-8', 'mt-4', 'nope', 'p-2', 'p-4']);
-		assert.ok(candidates.has('preset-tonal'));
+		for (const cls of ['preset-tonal', 'p-3', 'gap-1']) assert.ok(candidates.has(cls), cls);
 		writeFileSync(join(dir, 'package.json'), '{}');
 		const warnings = [];
 		const code = await skeleton().load({ root: dir, warn: (m) => warnings.push(m), watch() {} });

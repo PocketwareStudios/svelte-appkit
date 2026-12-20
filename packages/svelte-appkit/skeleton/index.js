@@ -45,7 +45,7 @@ export function skeleton(options = {}) {
 
 /**
  * `used`: class names written in a `class` attribute, with the file (checked, to warn about).
- * `candidates`: those, plus every word of every string literal, as Tailwind would pick them up.
+ * `candidates`: those, plus every word of the source, as Tailwind does: what isn't a class compiles to nothing.
  */
 export function scan(dirs, watch = (_file) => {}) {
 	const candidates = new Set();
@@ -57,7 +57,8 @@ export function scan(dirs, watch = (_file) => {}) {
 			if (!entry.isFile() || !/\.(svelte|[jt]s)$/.test(file) || file.includes('node_modules')) continue;
 			watch(file);
 			const source = readFileSync(file, 'utf8');
-			for (const [, , text] of source.matchAll(/(['"`])((?:(?!\1)[^\\])*)\1/g)) words(text).forEach((w) => candidates.add(w));
+			// Not by matching quotes: an apostrophe in a comment would pair with the next string's.
+			for (const word of source.split(/[\s"'`]+/)) if (word) candidates.add(word);
 			if (!file.endsWith('.svelte')) continue;
 			for (const cls of classNames(parseSvelte(source, { modern: true }).fragment)) {
 				candidates.add(cls);
