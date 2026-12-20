@@ -25,8 +25,14 @@ jobs:
         working-directory: js
         run: pnpm install --frozen-lockfile && pnpm check
 
+      - name: Styling engine tests
+        run: pnpm test
+
       - name: macOS self-test
         run: ./run.sh --self-test "$RUNNER_TEMP/mac"
+
+      - name: macOS styled self-test
+        run: ./run.sh --styled --self-test "$RUNNER_TEMP/mac-styled"
 
       - name: iOS self-test (Simulator)
         run: ios/run.sh --self-test "$RUNNER_TEMP/ios"
@@ -38,6 +44,7 @@ jobs:
           name: self-test
           path: |
             ${{ runner.temp }}/mac
+            ${{ runner.temp }}/mac-styled
             ${{ runner.temp }}/ios
 
   android:

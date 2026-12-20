@@ -16,6 +16,10 @@ import SvelteNativeCore
 /// - `toggle`: NSSwitch — checked, disabled; fires `change` (`checked`)
 /// - `img`: ImageBox (layer-backed) — src, alt, fit, radius, width, height; fires `load` and `error`
 /// - `label`: bare text inside a box
+///
+/// With a styling engine, `class` adds the attributes of NativeStyle (packages/svelte-appkit/src/style.d.ts):
+/// see Paint.swift for how they are drawn. `bezel` false on a button or input: drawn by its style
+/// alone, without the system's bezel.
 final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 	private(set) var views: [Int: NSView] = [:]
 	private var kinds: [Int: String] = [:]
@@ -23,6 +27,8 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 	private var sizeConstraints: [Int: [String: NSLayoutConstraint]] = [:]
 	/// `align` of each box (nil: fill for columns, center for rows).
 	private var crossAlign: [Int: String] = [:]
+	/// `justify` of each box: where its children go when none of them grows.
+	private var mainAlign: [Int: String] = [:]
 	/// The constraint making a child fill its stack's cross axis, by child id.
 	private var fillConstraints: [Int: NSLayoutConstraint] = [:]
 	private var ids: [ObjectIdentifier: Int] = [:]
@@ -36,6 +42,8 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		ids[ObjectIdentifier(root)] = 0
 	}
 
+	var supportsStyles: Bool { true }
+
 	// MARK: - Operations
 
 	/// The stack holding a container's children: the view itself for a box, the document of a scroll.
@@ -47,7 +55,7 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		let view: NSView
 		switch kind {
 		case "scroll":
-			let scroll = NSScrollView()
+			let scroll = NodeScrollView()
 			scroll.drawsBackground = false
 			scroll.hasVerticalScroller = true
 			scroll.autohidesScrollers = true
@@ -70,7 +78,7 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 			stack.spacing = 0
 			view = stack
 		case "text", "label":
-			let label = NSTextField(wrappingLabelWithString: "")
+			let label = NodeLabel(wrappingLabelWithString: "")
 			label.isSelectable = false
 			view = label
 		case "button":
@@ -122,6 +130,7 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		ids[ObjectIdentifier(view)] = nil
 		kinds[id] = nil
 		crossAlign[id] = nil
+		mainAlign[id] = nil
 		fillConstraints[id] = nil
 		grows.remove(id)
 		sizeConstraints[id] = nil
@@ -129,7 +138,7 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 
 	func setText(_ id: Int, _ text: String) {
 		switch views[id] {
-		case let button as NSButton: button.title = text
+		case let button as NodeButton: button.label = text
 		case let field as NSTextField: field.stringValue = text
 		default: break
 		}
@@ -159,7 +168,12 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 			// this, `grow` on a box does nothing, and a box that doesn't grow can still stretch.
 			(view as? NSStackView)?.setHuggingPriority(grows ? priority : .init(260), for: axis)
 		}
-		stack.distribution = anyGrows ? .fill : .gravityAreas
+		let justify = mainAlign[id]
+		stack.distribution = anyGrows ? .fill : justify == "between" ? .equalSpacing : .gravityAreas
+		if !anyGrows, justify != "between" {
+			let gravity: NSStackView.Gravity = justify == "center" ? .center : justify == "end" ? .trailing : .leading
+			if stack.views(in: gravity) != wanted { stack.setViews(wanted, in: gravity) }
+		}
 		layoutCrossAxis(id)
 	}
 
@@ -200,10 +214,19 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		case "width", "height":
 			setSize(id, view, name, number)
 			return
-		case "background", "radius":
-			view.wantsLayer = true
-			if name == "background" { view.layer?.backgroundColor = string.flatMap(Self.color)?.cgColor }
-			else { view.layer?.cornerRadius = number ?? 0 }
+		case "background", "radius", "borderWidth", "borderColor", "hoverBackground":
+			guard let painted = view as? PaintedView else { break }
+			switch name {
+			case "background": painted.paint.background = string.flatMap(Self.color)
+			case "radius": painted.paint.radius = number ?? 0
+			case "borderWidth": painted.paint.borderWidth = number ?? 0
+			case "borderColor": painted.paint.borderColor = string.flatMap(Self.color)
+			default: painted.paint.hoverBackground = string.flatMap(Self.color)
+			}
+			painted.repaint()
+			return
+		case "opacity":
+			view.alphaValue = number ?? 1
 			return
 		default: break
 		}
@@ -215,9 +238,11 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 				layoutCrossAxis(id)
 			case "gap": stack.spacing = number ?? 0
 			case "padding":
-				let p = number ?? 0
-				stack.edgeInsets = NSEdgeInsets(top: p, left: p, bottom: p, right: p)
+				stack.edgeInsets = Self.insets(value)
 				layoutCrossAxis(id)
+			case "justify":
+				mainAlign[id] = string
+				setChildren(id, stack.arrangedSubviews.compactMap(idOf))
 			case "align":
 				crossAlign[id] = string
 				layoutCrossAxis(id)
@@ -253,23 +278,37 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 				box.setAccessibilityLabel(string)
 			default: break
 			}
-		case let button as NSButton:
-			if name == "disabled" { button.isEnabled = !value.isOn }
+		case let button as NodeButton:
+			switch name {
+			case "disabled": button.isEnabled = !value.isOn
+			case "bezel": button.styled = value.raw != nil && !value.isOn
+			case "padding": button.padding = Self.insets(value)
+			case "size": button.textSize = number
+			case "weight": button.textWeight = string.map(Self.weight)
+			case "color": button.textColor = string.flatMap(Self.color)
+			default: break
+			}
 		case let field as NSTextField where field.isEditable:
 			switch name {
 			case "value":
 				let text = string ?? ""
 				if field.stringValue != text { field.stringValue = text } // don't move the caret needlessly
-			case "placeholder": field.placeholderString = string
+			case "placeholder", "placeholderColor":
+				guard let field = field as? NodeTextField else { break }
+				if name == "placeholder" { field.placeholderText = string } else { field.placeholderColor = string.flatMap(Self.color) }
 			case "type": Self.setSecure(field, string == "password")
+			case "bezel": (field as? NodeTextField)?.styled = value.raw != nil && !value.isOn
+			case "padding": Self.setPadding(field, Self.insets(value))
+			case "size", "weight": Self.setFont(field, name, value)
+			case "color": field.textColor = string.flatMap(Self.color) ?? .controlTextColor
+			case "textAlign": field.alignment = Self.textAlignment(string)
 			default: break
 			}
 		case let label as NSTextField:
 			switch name {
-			case "size", "weight":
-				let size = name == "size" ? (number ?? NSFont.systemFontSize) : label.font?.pointSize ?? NSFont.systemFontSize
-				let weight = name == "weight" ? Self.weight(string) : (label.font.map(Self.weight(of:)) ?? .regular)
-				label.font = .systemFont(ofSize: size, weight: weight)
+			case "size", "weight": Self.setFont(label, name, value)
+			case "padding": Self.setPadding(label, Self.insets(value))
+			case "textAlign": label.alignment = Self.textAlignment(string)
 			case "color": label.textColor = string.flatMap(Self.color) ?? .labelColor
 			default: break
 			}
@@ -341,7 +380,10 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 	/// back. Swapping the cell rather than the view keeps the view's place and constraints.
 	static func setSecure(_ field: NSTextField, _ secure: Bool) {
 		guard let old = field.cell as? NSTextFieldCell, (old is NSSecureTextFieldCell) != secure else { return }
-		let cell = secure ? NSSecureTextFieldCell(textCell: old.stringValue) : NSTextFieldCell(textCell: old.stringValue)
+		let cell = secure ? PaddedSecureCell(textCell: old.stringValue) : PaddedCell(textCell: old.stringValue)
+		if let padded = old as? Padded { (cell as? Padded)?.padding = padded.padding }
+		cell.textColor = old.textColor
+		cell.alignment = old.alignment
 		cell.isEditable = old.isEditable
 		cell.isSelectable = old.isSelectable
 		cell.isBezeled = old.isBezeled
@@ -353,6 +395,7 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		cell.usesSingleLineMode = true
 		cell.font = old.font
 		cell.placeholderString = old.placeholderString
+		if let colored = old.placeholderAttributedString { cell.placeholderAttributedString = colored }
 		cell.target = old.target
 		cell.action = old.action
 		cell.sendsActionOnEndEditing = old.sendsActionOnEndEditing
@@ -371,7 +414,15 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 
 	// MARK: - Values
 
+	/// A color attribute. `light-dark(…)` becomes a dynamic color: it follows the view's appearance.
 	static func color(_ value: String) -> NSColor? {
+		let (light, dark) = splitLightDark(value)
+		guard light != dark else { return plainColor(light) }
+		guard let light = plainColor(light), let dark = plainColor(dark) else { return nil }
+		return NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light }
+	}
+
+	private static func plainColor(_ value: String) -> NSColor? {
 		switch value {
 		case "secondary": return .secondaryLabelColor
 		case "accent": return .controlAccentColor
@@ -380,6 +431,34 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		}
 		guard let c = parseHexColor(value) else { return nil }
 		return NSColor(srgbRed: c.red, green: c.green, blue: c.blue, alpha: c.alpha)
+	}
+
+	/// `padding`: one number, or "top right bottom left".
+	static func insets(_ value: AttributeValue) -> NSEdgeInsets {
+		if let p = value.number { return NSEdgeInsets(top: p, left: p, bottom: p, right: p) }
+		let sides = (value.string ?? "").split(separator: " ").compactMap { Double($0) }
+		guard sides.count == 4 else { return NSEdgeInsets() }
+		return NSEdgeInsets(top: sides[0], left: sides[3], bottom: sides[2], right: sides[1])
+	}
+
+	static func setPadding(_ field: NSTextField, _ padding: NSEdgeInsets) {
+		(field.cell as? Padded)?.padding = padding
+		field.invalidateIntrinsicContentSize()
+		field.needsDisplay = true
+	}
+
+	static func setFont(_ field: NSTextField, _ name: String, _ value: AttributeValue) {
+		let size = name == "size" ? (value.number ?? NSFont.systemFontSize) : field.font?.pointSize ?? NSFont.systemFontSize
+		let weight = name == "weight" ? weight(value.string) : (field.font.map(weight(of:)) ?? .regular)
+		field.font = .systemFont(ofSize: size, weight: weight)
+	}
+
+	static func textAlignment(_ value: String?) -> NSTextAlignment {
+		switch value {
+		case "center": return .center
+		case "end": return .right
+		default: return .natural
+		}
 	}
 
 	static func weight(_ value: String?) -> NSFont.Weight {
@@ -428,6 +507,9 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		case let field as NSTextField: line += " \"\(field.stringValue)\""
 		default: break
 		}
+		if let view = view as? PaintedView {
+			line += view.paint.description(in: view.effectiveAppearance, hovered: view.isHovered)
+		}
 		if let scroll = view as? NSScrollView, let column = scroll.documentView {
 			line += " content \(Int(column.frame.height)) at \(Int(scroll.contentView.bounds.minY))"
 		}
@@ -439,14 +521,10 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 	}
 }
 
-/// A stack whose coordinates start at the top, like a page.
-final class BoxView: NSStackView {
-	override var isFlipped: Bool { true }
-}
-
 /// `img`: draws its image as the layer's contents, scaled per `fit`; its natural size is the
 /// image's, until `width`/`height` say otherwise.
-final class ImageBox: NSView {
+final class ImageBox: NSView, PaintedView {
+	let paint = Paint()
 	var src: String?
 	/// For describe(): empty, loading, loaded W×H, failed.
 	var state = "empty"
@@ -465,6 +543,16 @@ final class ImageBox: NSView {
 	}
 
 	required init?(coder: NSCoder) { fatalError("not used") }
+
+	override func layout() {
+		super.layout()
+		repaint()
+	}
+
+	override func viewDidChangeEffectiveAppearance() {
+		super.viewDidChangeEffectiveAppearance()
+		repaint()
+	}
 
 	override var wantsUpdateLayer: Bool { true }
 
@@ -508,14 +596,6 @@ final class NodeSlider: NSSlider {
 }
 
 final class NodeSwitch: NSSwitch {
-	var nodeId = 0
-}
-
-final class NodeButton: NSButton {
-	var nodeId = 0
-}
-
-final class NodeTextField: NSTextField {
 	var nodeId = 0
 }
 #endif

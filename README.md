@@ -243,15 +243,56 @@ and signing certificate SHA-1. Credential Manager only signs in: no access token
 services). Offline, Google's sheet still lists the accounts but answers with a cancel; the module
 checks the connection and rejects with `network` instead. The demo registers it with `--es googleClientId <id>`.
 
+### Styling with Skeleton (optional, macOS only so far)
+
+A styling engine gives `class` a meaning. The first one is [Skeleton](https://www.skeleton.dev): its
+themes, presets and component classes, and the Tailwind utilities they build on.
+
+```ts
+// vite.config.ts; npm install -D @skeletonlabs/skeleton tailwindcss @tailwindcss/node
+import { svelteAppKit } from 'svelte-appkit/vite';
+import { skeleton } from 'svelte-appkit/skeleton';
+export default defineConfig({ plugins: [svelteAppKit({ style: skeleton({ theme: 'cerberus' }) })] });
+```
+
+```svelte
+<box class="card preset-tonal p-4 gap-2">
+	<text class="h4">Hello</text>
+	<button class="btn preset-filled-primary-500" onclick={save}>Save</button>
+</box>
+```
+
+- The build runs the real Tailwind compiler on the classes your app uses and keeps a table of their
+  values. Only the table and a small evaluator ship in `app.js`: no Tailwind, no CSS.
+- **Attributes win** over classes, and an element without a `class` keeps the system's look. Text
+  takes `color`, size, weight and alignment from the boxes around it, as in CSS.
+- **Works**: `flex`, `flex-row`/`flex-col`, `items-*`, `justify-*`, `gap-*`, `p*-*`, `grow`, fixed `w-*`/`h-*`,
+  backgrounds, text colors, sizes and weights, borders, `rounded-*`, `opacity-*`, `btn*`, `card`, `chip`, `badge`,
+  `input`, `h1`–`h6`, `preset-*`, and the `dark:`, `hover:` (a button's background) and `disabled:` variants.
+- **Doesn't**: margins, `grid`, `absolute`, `space-*`, breakpoints (`md:`), shadows, transitions, fonts and line
+  heights. The build warns about a class it doesn't know or can't
+  draw (font family, line height and transitions are dropped quietly). `w-full` does nothing: a
+  column's children already fill it, and in a row use `grow`.
+- Skeleton's Svelte components (Tabs, Dialog, ...) need a DOM: only its classes work here.
+- On **iOS and Android** only the layout and text size of a class apply for now; colors, borders,
+  buttons and inputs keep the system's look.
+
+**Another engine** is one line in `vite.config.ts`: `style` takes any object with a `load()` that returns
+a module exporting `resolve(classes, element, state)`, which gives plain native values (`NativeStyle` in
+`svelte-appkit/style`). The renderer and the native views don't know where they come from. Class names
+do differ between engines, so keep them in a few components of your own.
+
+Try it with `./run.sh --styled` (`js/src/styled`).
+
 ## Layout of the repo
 
 | Path                         | What                                                                                     |
 | ---------------------------- | ---------------------------------------------------------------------------------------- |
-| `packages/svelte-appkit/`    | The npm package: the custom renderer (`src/renderer.ts`), fetch/WebSocket/localStorage (`src/web.ts`), the WebSocket server (`src/server.ts`), Bonjour discovery (`src/discovery.ts`), native modules (`src/modules.ts`) and Google sign-in (`src/google.ts`), element types, `mount`, the Vite plugin (`vite.js`) |
-| `js/`                        | The demo app (`src/App.svelte`) and the self-test (`src/selftest.ts`)                    |
+| `packages/svelte-appkit/`    | The npm package: the custom renderer (`src/renderer.ts`), fetch/WebSocket/localStorage (`src/web.ts`), the WebSocket server (`src/server.ts`), Bonjour discovery (`src/discovery.ts`), native modules (`src/modules.ts`) and Google sign-in (`src/google.ts`), element types, `mount`, the Vite plugin (`vite.js`), and the Skeleton styling engine (`skeleton/`, its contract in `src/style.d.ts`) |
+| `js/`                        | The demo app (`src/App.svelte`) and the self-test (`src/selftest.ts`); the styled demo and its self-test (`src/styled/`) |
 | `Sources/SvelteNativeCore/`  | Shared Swift: JavaScriptCore runtime, the op protocol (`NativeTree`), networking, the self-test bridge |
 | `Sources/SvelteGoogleSignIn/`| Optional: the google native module (`GoogleSignInModule`)                                 |
-| `Sources/SvelteAppKit/`      | macOS library: `SvelteHost`, AppKit views (`AppKitTree.swift`), test driver              |
+| `Sources/SvelteAppKit/`      | macOS library: `SvelteHost`, AppKit views (`AppKitTree.swift`, `Paint.swift`), test driver              |
 | `Sources/SvelteUIKit/`       | iOS library: `SvelteHost`, UIKit views (`UIKitTree.swift`), test driver                  |
 | `Sources/SvelteAppKitDemo/`  | The macOS demo app                                                                       |
 | `ios/`                       | The iOS demo app; `project.yml` for XcodeGen                                             |
@@ -329,8 +370,8 @@ inside it, gives the list all the remaining height. Bare text inside a `box` bec
 
 ## Limits (by design of Svelte's custom renderers, or not done yet)
 
-- No CSS: `class` and `style` reach the renderer as plain strings and are ignored. Layout uses the
-  attributes above.
+- No CSS: `style` is ignored, and so is `class` without a styling engine (see "Styling with Skeleton").
+  Layout uses the attributes above.
 - Not allowed by Svelte with a custom renderer: `bind:` on elements (use `value` + `oninput`),
   transitions and animations, `{@html}`, `<svelte:window>`/`<svelte:head>`, and the legacy `on:` directive.
 - No hot reload, no horizontal scrolling, lists are not virtualized, no accessibility work yet.
@@ -352,10 +393,11 @@ inside it, gives the list all the remaining height. Bare text inside a `box` bec
 
 ## Possible next steps
 
-1. Horizontal `scroll`, bundled image assets (today: data/http/file URLs), a `select` (`NSPopUpButton` / `UIMenu`).
-2. Binary bodies for `fetch` (`arrayBuffer()`, uploads) and `AbortController`.
-3. Hot reload: watch `js/dist/app.js`, then re-create the `JSContext` and root view.
-4. Windows: WinUI 3 in C#, with a JavaScript engine such as Jint or ClearScript.
+1. Styles on iOS and Android: what `Paint.swift` does, in `UIKitTree.swift` and `AndroidTree.kt`.
+2. Horizontal `scroll`, bundled image assets (today: data/http/file URLs), a `select` (`NSPopUpButton` / `UIMenu`).
+3. Binary bodies for `fetch` (`arrayBuffer()`, uploads) and `AbortController`.
+4. Hot reload: watch `js/dist/app.js`, then re-create the `JSContext` and root view.
+5. Windows: WinUI 3 in C#, with a JavaScript engine such as Jint or ClearScript.
 
 ## Related projects
 

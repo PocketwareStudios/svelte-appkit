@@ -114,6 +114,7 @@ public final class JSRuntime {
 		}
 		let native = JSValue(newObjectIn: context)!
 		native.setObject(apply, forKeyedSubscript: "apply" as NSString)
+		native.setObject(tree.supportsStyles, forKeyedSubscript: "styles" as NSString)
 		web.install(on: native) // http, wsOpen/wsSend/wsClose, storage: see js/src/web.ts
 		server.install(on: native) // serverStart/serverSend/…: see svelte-appkit/server
 		browse.install(on: native) // browseStart/browseStop: see svelte-appkit/discovery

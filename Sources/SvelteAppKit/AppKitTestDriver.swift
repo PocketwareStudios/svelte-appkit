@@ -19,7 +19,8 @@ final class AppKitTestDriver: SelfTestDriver {
 
 	private var placeholder = ""
 	private var field: NSTextField? {
-		controls(NSTextField.self).first { $0.isEditable && (placeholder.isEmpty || $0.placeholderString == placeholder) }
+		// Not placeholderString: it's empty once the placeholder has a color.
+		controls(NodeTextField.self).first { $0.isEditable && (placeholder.isEmpty || $0.placeholderText == placeholder) }
 	}
 
 	func focus(_ placeholder: String) -> Bool {
@@ -95,6 +96,17 @@ final class AppKitTestDriver: SelfTestDriver {
 		}
 		if release { slider.onRelease?() } // what mouseDown does once the drag ends
 		return true
+	}
+
+	func setDark(_ dark: Bool) -> Bool {
+		window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+		return true
+	}
+
+	func hover(_ title: String) -> Bool {
+		let buttons = controls(NodeButton.self)
+		for button in buttons { button.hovered = button.title == title }
+		return title.isEmpty || buttons.contains { $0.title == title }
 	}
 
 	func snapshot(to url: URL) {

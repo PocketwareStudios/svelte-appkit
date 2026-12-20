@@ -13,6 +13,13 @@ public protocol NativeTree: AnyObject {
 	func release(_ id: Int)
 	/// The view tree as indented text: `<kind> [x,y w×h] "text"` per line (used by the self-test).
 	func describe() -> String
+	/// Draws every attribute of a NativeStyle (packages/svelte-appkit/src/style.d.ts). When false, the
+	/// renderer sends only the layout and text size that all view layers know.
+	var supportsStyles: Bool { get }
+}
+
+extension NativeTree {
+	public var supportsStyles: Bool { false }
 }
 
 extension NativeTree {
@@ -47,6 +54,14 @@ public struct AttributeValue {
 	public var isOn: Bool { raw != nil && (raw as? Bool) != false }
 	public var number: Double? { (raw as? NSNumber)?.doubleValue ?? (raw as? String).flatMap(Double.init) }
 	public var string: String? { raw.map { "\($0)" } }
+}
+
+/// A color attribute's parts: `light-dark(#…, #…)` gives both, any other value the same one twice.
+public func splitLightDark(_ value: String) -> (light: String, dark: String) {
+	guard value.hasPrefix("light-dark("), value.hasSuffix(")") else { return (value, value) }
+	let parts = value.dropFirst("light-dark(".count).dropLast().split(separator: ",")
+		.map { $0.trimmingCharacters(in: .whitespaces) }
+	return parts.count == 2 ? (parts[0], parts[1]) : (value, value)
 }
 
 /// sRGB components of `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`, each 0–1.

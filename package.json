@@ -5,6 +5,7 @@
 	"packageManager": "pnpm@12.21.0",
 	"scripts": {
 		"build": "pnpm --filter svelte-appkit-demo build",
-		"check": "pnpm --filter svelte-appkit-demo check"
+		"check": "pnpm --filter svelte-appkit-demo check",
+		"test": "pnpm --filter svelte-appkit test"
 	}
 }

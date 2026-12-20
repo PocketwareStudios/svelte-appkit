@@ -10,5 +10,5 @@
 		"noEmit": true,
 		"types": []
 	},
-	"include": ["src/**/*.ts", "src/**/*.svelte", "vite.config.ts"]
+	"include": ["src/**/*.ts", "src/**/*.svelte", "vite.config.ts", "vite.styled.config.ts"]
 }

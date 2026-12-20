@@ -30,6 +30,16 @@ public protocol SelfTestDriver: AnyObject {
 	/// Moves the first slider to `value` the way a drag does (continuous action); with `release`,
 	/// ends the drag instead (the release action, at the current value).
 	func slide(to value: Double?, release: Bool) -> Bool
+	/// Switches the window to the dark or light appearance.
+	func setDark(_ dark: Bool) -> Bool
+	/// Puts the pointer over the button with this title ("" = over none).
+	func hover(_ title: String) -> Bool
+}
+
+/// Only the styled demo (js/src/styled) uses these, where the platform draws styles.
+extension SelfTestDriver {
+	public func setDark(_ dark: Bool) -> Bool { false }
+	public func hover(_ title: String) -> Bool { false }
 }
 
 /// `value` for describe(): whole numbers without decimals.
@@ -82,6 +92,8 @@ public final class SelfTestScript {
 		case "flipToggle": return driver.flipToggle()
 		case "slide": return driver.slide(to: arg.toDouble(), release: false)
 		case "release": return driver.slide(to: nil, release: true)
+		case "appearance": return driver.setDark(text == "dark")
+		case "hover": return driver.hover(text)
 		case "scrollMetrics":
 			guard let m = driver.scrollMetrics() else { return "" }
 			return "{\"visible\":\(m.visible),\"content\":\(m.content)}"
