@@ -24,6 +24,9 @@
 		"./discovery": "./src/discovery.ts",
 		"./modules": "./src/modules.ts",
 		"./google": "./src/google.ts",
+		"./assets": {
+			"types": "./assets.d.ts"
+		},
 		"./elements": {
 			"types": "./src/elements.d.ts"
 		},
@@ -35,7 +38,8 @@
 	"files": [
 		"src",
 		"vite.js",
-		"vite.d.ts"
+		"vite.d.ts",
+		"assets.d.ts"
 	],
 	"peerDependencies": {
 		"@sveltejs/vite-plugin-svelte": ">=6",

@@ -342,6 +342,9 @@ inside it, gives the list all the remaining height. Bare text inside a `box` bec
   `ws://` need the app's permission: on iOS `NSAllowsLocalNetworking` (local addresses), on Android
   `res/xml/network_security_config.xml` (the demo allows every address, to join servers it finds
   on the network).
+- Bundled images: `import logo from './logo.png'` gives a `data:` URL (the Vite setup inlines every asset;
+  add `svelte-appkit/assets` to `types` in tsconfig.json for the typings), so `<img src={logo} />` needs no
+  network or file access. They grow the bundle by a third (base64), so keep them small.
 - Images are cached in memory by `src` (`SvelteNativeCore/ImageLoader.swift`), with no disk cache. Plain
   `http://` URLs are blocked by iOS's App Transport Security unless the app's Info.plist allows them.
 - iOS: multi-line labels sometimes wrap before the full width (UIKit sizes them in two passes).
@@ -354,9 +357,8 @@ inside it, gives the list all the remaining height. Bare text inside a `box` bec
 
 ## Possible next steps
 
-1. Bundled image assets (today: data/http/file URLs).
-2. Hot reload: watch `js/dist/app.js`, then re-create the `JSContext` and root view.
-3. Windows: WinUI 3 in C#, with a JavaScript engine such as Jint or ClearScript.
+1. Hot reload: watch `js/dist/app.js`, then re-create the `JSContext` and root view.
+2. Windows: WinUI 3 in C#, with a JavaScript engine such as Jint or ClearScript.
 
 ## Related projects
 

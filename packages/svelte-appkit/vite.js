@@ -32,6 +32,8 @@ export function svelteAppKit(options = {}) {
 							fileName: () => fileName
 						},
 						target: 'es2022',
+						// Images imported by the app are inlined as data: URLs, which is how <img> gets bundled assets.
+						assetsInlineLimit: Number.MAX_SAFE_INTEGER,
 						minify: false,
 						outDir,
 						emptyOutDir: true
