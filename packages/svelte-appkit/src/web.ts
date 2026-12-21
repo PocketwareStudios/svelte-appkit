@@ -1,4 +1,4 @@
-// Browser networking and storage, on top of a few host primitives: `fetch` (+ Headers, Response),
+// Browser networking and storage (and URL / URLSearchParams, from url.ts), on top of a few host primitives: `fetch` (+ Headers, Response),
 // `WebSocket` and `localStorage`. Shared by every platform, so they all behave the same; each host
 // only moves strings (JSRuntime.swift: URLSession + UserDefaults, JSRuntime.kt: OkHttp +
 // SharedPreferences).
@@ -16,6 +16,7 @@
 // runs to its end (its answer is dropped). Enough for a JSON API and a chat socket.
 
 import { base64Decode, base64Encode, utf8Decode, utf8Encode } from './bytes';
+import { URL as NativeURL, URLSearchParams as NativeURLSearchParams } from './url';
 
 export interface HostWeb {
 	/** `bodyEncoding`: '' (the body is the UTF-8 text) or 'base64'. */
@@ -229,8 +230,8 @@ function nativeFetch(input: string | URL | { url: string }, init: RequestInit = 
 	});
 }
 
-// URLSearchParams exists in JavaScriptCore but not in QuickJS: only used for an instanceof check.
-const URLSearchParamsLike: { new (): object } = (globalThis as { URLSearchParams?: { new (): object } }).URLSearchParams ?? class {};
+// URL and URLSearchParams come from ./url (installed below when the engine has none).
+const URLSearchParamsLike: { new (): object } = (globalThis as { URLSearchParams?: { new (): object } }).URLSearchParams ?? NativeURLSearchParams;
 
 globalThis.__httpDone = (id, status, headers, body, error, encoding) => {
 	const request = pending.get(id);
@@ -353,6 +354,8 @@ const nativeStorage = {
 
 const g = globalThis as Record<string, unknown>;
 g.fetch ??= nativeFetch;
+g.URL ??= NativeURL;
+g.URLSearchParams ??= NativeURLSearchParams;
 g.AbortController ??= NativeAbortController;
 g.AbortSignal ??= NativeAbortSignal;
 g.Headers ??= NativeHeaders;

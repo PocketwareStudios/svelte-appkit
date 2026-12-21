@@ -189,6 +189,11 @@ async function networkStep(server: string | undefined) {
 	localStorage.removeItem('selftest');
 	check(localStorage.getItem('selftest') === null, 'localStorage removes a value');
 
+	const link = new URL('../x?a=b c&d=é#h', 'https://u:p@E.com:8080/p/q');
+	check(link.href === 'https://u:p@e.com:8080/x?a=b%20c&d=%C3%A9#h', `URL resolves a relative link (${link.href})`);
+	link.searchParams.set('a', 'x y');
+	check(link.search === '?a=x+y&d=%C3%A9' && link.searchParams.get('d') === 'é', `URLSearchParams edits the URL (${link.search})`);
+
 	if (!server) {
 		check(false, 'no test server: the host passes none (see tools/test-server.mjs)');
 		return lines;

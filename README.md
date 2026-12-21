@@ -335,6 +335,8 @@ inside it, gives the list all the remaining height. Bare text inside a `box` bec
 - Not allowed by Svelte with a custom renderer: `bind:` on elements (use `value` + `oninput`),
   transitions and animations, `{@html}`, `<svelte:window>`/`<svelte:head>`, and the legacy `on:` directive.
 - No hot reload, lists are not virtualized, no accessibility work yet.
+- `URL` and `URLSearchParams` are provided where the engine has none (QuickJS), following the URL
+  standard for the common cases; no IDNA/punycode.
 - `fetch` takes string, `ArrayBuffer` and typed-array bodies and has `arrayBuffer()` and `bytes()` on the
   response (binary data crosses the bridge as base64); `WebSocket` carries text only. No `Blob`, `FormData`
   or binary socket messages. `fetch` takes an `AbortSignal`, but the request still runs to its end natively (its answer is dropped). Enough for a JSON API and a chat socket. No cookies either:
