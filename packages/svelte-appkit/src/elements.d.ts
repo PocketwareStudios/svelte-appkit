@@ -22,6 +22,11 @@ declare module 'svelte/elements' {
 			children?: import('svelte').Snippet;
 			/** `column` (default, scrolls vertically) or `row` (scrolls horizontally) */
 			direction?: 'row' | 'column';
+			/**
+			 * `end`: start scrolled to the end, and follow the content as it grows unless the user
+			 * scrolled away from the end (a chat log, newest last). Vertical scrolls only.
+			 */
+			stick?: 'end';
 			gap?: number;
 			padding?: number;
 			align?: 'start' | 'center' | 'end' | 'fill';

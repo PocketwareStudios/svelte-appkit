@@ -314,7 +314,7 @@ App.svelte ──► renderer.ts ──batch of ops──► NativeTree.swift �
 | Element  | macOS / iOS view                 | Attributes / events                                                                                          |
 | -------- | ---------------- | ------------------------------------------------------------------------------------------------------------ |
 | `box`    | `NSStackView` / `UIStackView`    | `direction` (`column`\|`row`), `gap`, `padding`, `align` (`start`\|`center`\|`end`\|`fill`), `background`, `radius` |
-| `scroll` | `NSScrollView` / `UIScrollView` / `ScrollView` around a column (`direction="row"`: a row, scrolling horizontally) | `direction`, `gap`, `padding`, `align`, `background`, `radius`. Has no size of its own: give it `grow` or `height` |
+| `scroll` | `NSScrollView` / `UIScrollView` / `ScrollView` around a column (`direction="row"`: a row, scrolling horizontally) | `direction`, `stick` (`end`: starts at the end and follows growing content, for a chat log), `gap`, `padding`, `align`, `background`, `radius`. Has no size of its own: give it `grow` or `height` |
 | `text`   | `NSTextField` label / `UILabel`  | `size`, `weight`, `color` (`#hex`, `secondary`, `accent`, `label`); its text is all the text inside it      |
 | `button` | `NSButton` / `UIButton`          | `disabled`; `onclick`                                                                                        |
 | `input`  | `NSTextField` / `UITextField`    | `value`, `placeholder`, `type` (`password` hides the text; `email` gets the email keyboard on iOS/Android); `oninput` (`e.currentTarget.value`), `onsubmit` (Return) |

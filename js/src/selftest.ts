@@ -138,6 +138,12 @@ const steps: [name: string, action: () => Promise<void> | void, check: (step: Ch
 		await act('pick', 'Oldest', 'no select with an "Oldest" option');
 	}, (c) => {
 		c.expect('<select>'); c.expect('"Oldest"'); c.expect('"Sorted: Oldest"');
+	}],
+	// A `scroll stick="end"` log: the newest line is on screen, the first has scrolled out.
+	['14-log-follows-end', async () => { for (let i = 0; i < 10; i++) await click('Log line'); }, (c) => {
+		c.expect('"Line 10"');
+		c.ok(test('visible', 'Line 10'), 'newest log line not visible');
+		c.ok(!test('visible', 'Line 2'), 'log did not scroll to its end (Line 2 still visible)');
 	}]
 ];
 

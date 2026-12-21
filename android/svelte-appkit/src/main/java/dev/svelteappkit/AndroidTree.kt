@@ -258,6 +258,7 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
                     layoutChildren(stack)
                 }
                 "gap" -> stack.gap = dp(value.number ?: 0.0)
+                "stick" -> (view as? ScrollBox)?.stickToEnd = value.string == "end"
                 "padding" -> dp(value.number ?: 0.0).let { stack.setPadding(it, it, it, it) }
                 "align" -> {
                     stack.align = value.string
@@ -483,8 +484,24 @@ class ScrollBox(context: Context) : FrameLayout(context) {
     private val horizontal = HorizontalScrollView(context)
     private var isHorizontal = false
 
+    /** `stick="end"`: start at the end of the content and stay there as it grows, unless the user scrolled away from the end. */
+    var stickToEnd = false
+        set(value) {
+            field = value
+            if (value) vertical.post { vertical.scrollTo(0, maxOf(0, column.height - vertical.height)) }
+        }
+
     init {
         setHorizontal(false)
+        column.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            val length = bottom - top
+            val oldLength = oldBottom - oldTop
+            if (!stickToEnd || isHorizontal || length == oldLength) return@addOnLayoutChangeListener
+            // At the end before the change (or never laid out yet): follow the content.
+            if (oldLength == 0 || vertical.scrollY + vertical.height >= oldLength - 1) {
+                vertical.post { vertical.scrollTo(0, maxOf(0, column.height - vertical.height)) }
+            }
+        }
     }
 
     fun setHorizontal(on: Boolean) {

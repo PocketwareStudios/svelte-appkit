@@ -207,6 +207,7 @@ final class UIKitTree: NativeTree {
 				applyAlignment(id, stack)
 				applyGrow(stack)
 			case "gap": stack.spacing = value.number ?? 0
+			case "stick": (view as? ScrollBox)?.stickToEnd = value.string == "end"
 			case "padding":
 				let p = value.number ?? 0
 				stack.isLayoutMarginsRelativeArrangement = true
@@ -470,6 +471,21 @@ final class ScrollBox: UIScrollView {
 	let column = UIStackView()
 	/// Ties the content to the scroll view across the scrolling axis.
 	private var extent: NSLayoutConstraint!
+	/// `stick="end"`: start at the end of the content and stay there as it grows, unless the user
+	/// scrolled away from the end (vertical scrolls only).
+	var stickToEnd = false { didSet { if stickToEnd { setNeedsLayout() } } }
+	private var lastLength: CGFloat = 0
+
+	override func layoutSubviews() {
+		super.layoutSubviews()
+		let length = contentSize.height
+		defer { lastLength = length }
+		guard stickToEnd, length != lastLength, bounds.height > 0, !column.isHidden else { return }
+		let wasAtEnd = lastLength == 0 || contentOffset.y + bounds.height - adjustedContentInset.bottom >= lastLength - 1
+		if wasAtEnd {
+			setContentOffset(CGPoint(x: contentOffset.x, y: max(-adjustedContentInset.top, length - bounds.height + adjustedContentInset.bottom)), animated: false)
+		}
+	}
 
 	init() {
 		super.init(frame: .zero)

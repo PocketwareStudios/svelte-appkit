@@ -52,7 +52,7 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		let view: NSView
 		switch kind {
 		case "scroll":
-			let scroll = NSScrollView()
+			let scroll = NodeScroll()
 			scroll.drawsBackground = false
 			scroll.hasVerticalScroller = true
 			scroll.autohidesScrollers = true
@@ -70,6 +70,7 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 				extent
 			])
 			ids[ObjectIdentifier(column)] = id // so its children find their parent's id
+			scroll.track(column)
 			view = scroll
 		case "box":
 			let stack = BoxView()
@@ -229,6 +230,7 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 				if let scroll = view as? NSScrollView { setScrollAxis(id, scroll, horizontal: string == "row") }
 				layoutCrossAxis(id)
 			case "gap": stack.spacing = number ?? 0
+			case "stick": (view as? NodeScroll)?.stickToEnd = string == "end"
 			case "padding":
 				let p = number ?? 0
 				stack.edgeInsets = NSEdgeInsets(top: p, left: p, bottom: p, right: p)
@@ -556,6 +558,38 @@ final class NodeSlider: NSSlider {
 	override func keyDown(with event: NSEvent) {
 		super.keyDown(with: event)
 		onRelease?()
+	}
+}
+
+/// `scroll`: an NSScrollView that, with `stick="end"`, starts at the end of its content and stays
+/// there as the content grows, unless the user scrolled away from the end (a chat log).
+final class NodeScroll: NSScrollView {
+	var stickToEnd = false { didSet { if stickToEnd { scrollToEnd() } } }
+	private var lastLength: CGFloat = 0
+	private var observer: NSObjectProtocol?
+
+	func track(_ document: NSView) {
+		document.postsFrameChangedNotifications = true
+		observer = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: document, queue: .main) { [weak self] _ in
+			self?.contentChanged()
+		}
+	}
+
+	deinit { observer.map(NotificationCenter.default.removeObserver) }
+
+	private func contentChanged() {
+		guard let document = documentView else { return }
+		let length = document.frame.height
+		defer { lastLength = length }
+		guard stickToEnd, length != lastLength else { return }
+		// At the end before the change (or never scrolled yet): follow the content.
+		if lastLength == 0 || contentView.bounds.maxY >= lastLength - 1 { scrollToEnd() }
+	}
+
+	func scrollToEnd() {
+		guard let document = documentView else { return }
+		contentView.scroll(to: NSPoint(x: contentView.bounds.minX, y: max(0, document.frame.height - contentView.bounds.height)))
+		reflectScrolledClipView(contentView)
 	}
 }
 
