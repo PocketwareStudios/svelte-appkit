@@ -7,11 +7,16 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import org.java_websocket.WebSocket
+import org.java_websocket.WebSocketImpl
+import org.java_websocket.drafts.Draft
+import org.java_websocket.drafts.Draft_6455
+import org.java_websocket.framing.CloseFrame
 import org.java_websocket.framing.Framedata
 import org.java_websocket.handshake.ClientHandshake
 import org.java_websocket.server.WebSocketServer
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.BindException
 import java.net.Inet4Address
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
@@ -42,7 +47,7 @@ class ServerHost(context: Context, private val callJS: (String) -> Unit) {
         port: Int,
         private val serviceType: String,
         private val serviceName: String,
-    ) : WebSocketServer(InetSocketAddress(port)) {
+    ) : WebSocketServer(InetSocketAddress(port), listOf(ClosingDraft())) {
         var registration: NsdManager.RegistrationListener? = null
         @Volatile var started = false
 
@@ -76,14 +81,20 @@ class ServerHost(context: Context, private val callJS: (String) -> Unit) {
 
         override fun onWebsocketPong(conn: WebSocket, f: Framedata) = later(conn) { emit(id, it, "pong") }
 
-        override fun onClose(conn: WebSocket, code: Int, reason: String, remote: Boolean) = later(conn) {
-            if (sockets.remove(it) != null) emit(id, it, "close", reason, code)
+        override fun onClose(conn: WebSocket, code: Int, reason: String?, remote: Boolean) {
+            // The client's own close frame wins over what the library made of the end (see ClosingDraft).
+            val frame = (conn.draft as? ClosingDraft)?.received
+            later(conn) {
+                if (sockets.remove(it) != null) emit(id, it, "close", frame?.message ?: reason ?: "", frame?.closeCode ?: code)
+            }
         }
 
         override fun onError(conn: WebSocket?, ex: Exception) {
             if (conn != null) return later(conn) { emit(id, it, "error", ex.message ?: ex.javaClass.simpleName) }
             // No connection: the listener itself failed (port taken...).
-            emit(id, 0, "error", "cannot listen on port $port: ${ex.message ?: ex.javaClass.simpleName}")
+            val inUse = ex is BindException && ex.message?.contains("in use") == true
+            val message = if (inUse) "Address already in use" else ex.message ?: ex.javaClass.simpleName
+            emit(id, 0, "error", "cannot listen on port $port: $message", if (inUse) ADDRESS_IN_USE else 0)
             if (!started) handler.post { forget(id) }
         }
 
@@ -103,6 +114,22 @@ class ServerHost(context: Context, private val callJS: (String) -> Unit) {
             }
             registration = listener
             nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener)
+        }
+    }
+
+    /**
+     * Remembers the client's close frame. Java-WebSocket answers that frame first and records its code
+     * after; a client that hangs up as soon as it has the answer can get in between, and the library
+     * then reports 1006 for a normal close. One draft per connection (copyInstance).
+     */
+    private class ClosingDraft : Draft_6455() {
+        @Volatile var received: CloseFrame? = null
+
+        override fun copyInstance(): Draft = ClosingDraft()
+
+        override fun processFrame(webSocketImpl: WebSocketImpl, frame: Framedata) {
+            if (frame is CloseFrame) received = frame
+            super.processFrame(webSocketImpl, frame)
         }
     }
 
@@ -155,6 +182,7 @@ class ServerHost(context: Context, private val callJS: (String) -> Unit) {
 
     companion object {
         private const val TAG = "SvelteAppKit"
+        private const val ADDRESS_IN_USE = 1 // the `error` code server.ts turns into EADDRINUSE
 
         /** This device's IPv4 addresses on its networks; loopback and link-local left out. */
         fun localAddresses(): List<String> =

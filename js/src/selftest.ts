@@ -389,10 +389,40 @@ async function serverStep() {
 		quick.close();
 	}
 
+	// The client closes, many times: the server must see its code each time, not 1006.
+	{
+		const many = new WebSocketServer({ port: 0 });
+		await next(many, 'listening');
+		const results: string[] = [];
+		for (let i = 0; i < 100; i++) {
+			const connection = next<[ServerSocket]>(many, 'connection');
+			const c = new WebSocket(`ws://127.0.0.1:${many.address()!.port}`);
+			const accepted = await connection;
+			if (accepted === 'timeout') {
+				results.push('never connected');
+				break;
+			}
+			const closed = next<[number, string]>(accepted[0], 'close');
+			await opened(c);
+			c.close(1000, 'done');
+			results.push(String(await closed));
+		}
+		const good = results.filter((r) => r === '1000,done').length;
+		check(good === 100, `sees the client close, 100 times (${good}/100: ${[...new Set(results)].join(' ; ')})`);
+		many.close();
+	}
+
 	const again = new WebSocketServer({ port: address.port });
 	const relistened = await next(again, 'listening');
-	again.close();
 	check(relistened !== 'timeout', 'listens again on the port it freed');
+
+	// A port that is taken: a recognisable error, then close.
+	const taken = new WebSocketServer({ port: address.port });
+	const gone = next(taken, 'close');
+	const refused = await next<[Error & { code?: string }]>(taken, 'error');
+	check(refused !== 'timeout' && refused[0].code === 'EADDRINUSE', `says when the port is taken (${refused === 'timeout' ? refused : refused[0].message})`);
+	check((await gone) !== 'timeout', 'a server that could not listen closes');
+	again.close();
 	return lines;
 }
 
