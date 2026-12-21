@@ -7,8 +7,9 @@
 //   __httpDone(id, status, headersJSON, body, error)    error is '' on success
 //   __wsEvent(id, type, data, code)                     type: open | message | error | close
 //
-// Limits: text bodies only (UTF-8; no Blob, ArrayBuffer or FormData), no AbortController, no
-// binary WebSocket messages. Enough for a JSON API and a chat socket.
+// Limits: text bodies only (UTF-8; no Blob, ArrayBuffer or FormData), no binary WebSocket messages.
+// `fetch` takes an AbortSignal: aborting rejects the promise at once, but the host's request still
+// runs to its end (its answer is dropped). Enough for a JSON API and a chat socket.
 
 export interface HostWeb {
 	http(id: number, method: string, url: string, headers: string, body: string): void;
@@ -114,6 +115,60 @@ class NativeResponse {
 	}
 }
 
+// ── AbortController ──────────────────────────────────────────────────────
+
+/** What `fetch` rejects with when aborted (DOMException isn't in every engine). */
+class AbortError extends Error {
+	override name = 'AbortError';
+	constructor(message = 'This operation was aborted') {
+		super(message);
+	}
+}
+
+class NativeAbortSignal {
+	aborted = false;
+	reason: unknown = undefined;
+	onabort: ((event: { type: 'abort'; target: NativeAbortSignal }) => void) | null = null;
+	#listeners = new Set<(event: { type: 'abort'; target: NativeAbortSignal }) => void>();
+
+	addEventListener(type: string, listener: (event: { type: 'abort'; target: NativeAbortSignal }) => void) {
+		if (type === 'abort') this.#listeners.add(listener);
+	}
+	removeEventListener(type: string, listener: (event: { type: 'abort'; target: NativeAbortSignal }) => void) {
+		if (type === 'abort') this.#listeners.delete(listener);
+	}
+	throwIfAborted() {
+		if (this.aborted) throw this.reason;
+	}
+	/** Called by the controller. */
+	_abort(reason: unknown) {
+		if (this.aborted) return;
+		this.aborted = true;
+		this.reason = reason ?? new AbortError();
+		const event = { type: 'abort' as const, target: this };
+		this.onabort?.(event);
+		for (const listener of [...this.#listeners]) listener(event);
+	}
+
+	static abort(reason?: unknown) {
+		const signal = new NativeAbortSignal();
+		signal._abort(reason);
+		return signal;
+	}
+	static timeout(ms: number) {
+		const signal = new NativeAbortSignal();
+		setTimeout(() => signal._abort(new AbortError('The operation timed out')), ms);
+		return signal;
+	}
+}
+
+class NativeAbortController {
+	readonly signal = new NativeAbortSignal();
+	abort(reason?: unknown) {
+		this.signal._abort(reason);
+	}
+}
+
 const pending = new Map<number, { resolve: (r: NativeResponse) => void; reject: (e: Error) => void; url: string }>();
 let nextRequest = 1;
 
@@ -131,9 +186,20 @@ function nativeFetch(input: string | URL | { url: string }, init: RequestInit = 
 			headers.set('Content-Type', 'application/x-www-form-urlencoded;charset=UTF-8');
 		}
 	}
+	const signal = init.signal as NativeAbortSignal | null | undefined;
+	if (signal?.aborted) return Promise.reject(signal.reason);
 	return new Promise((resolve, reject) => {
 		const id = nextRequest++;
-		pending.set(id, { resolve, reject, url });
+		if (signal) {
+			const onAbort = () => {
+				if (pending.delete(id)) reject(signal.reason);
+			};
+			signal.addEventListener('abort', onAbort);
+			const done = () => signal.removeEventListener('abort', onAbort);
+			pending.set(id, { resolve: (r) => (done(), resolve(r)), reject: (e) => (done(), reject(e)), url });
+		} else {
+			pending.set(id, { resolve, reject, url });
+		}
 		host().http(id, method, url, JSON.stringify(headers), body);
 	});
 }
@@ -262,6 +328,8 @@ const nativeStorage = {
 
 const g = globalThis as Record<string, unknown>;
 g.fetch ??= nativeFetch;
+g.AbortController ??= NativeAbortController;
+g.AbortSignal ??= NativeAbortSignal;
 g.Headers ??= NativeHeaders;
 g.Response ??= NativeResponse;
 g.WebSocket ??= NativeWebSocket;

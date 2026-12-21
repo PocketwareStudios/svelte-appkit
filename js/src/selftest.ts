@@ -212,6 +212,22 @@ async function networkStep(server: string | undefined) {
 	const missing = await fetch(`${server}/status/404`);
 	check(!missing.ok && missing.status === 404, `404 resolves with ok false (${missing.status})`);
 
+	const controller = new AbortController();
+	const aborted = fetch(`${server}/hello`, { signal: controller.signal });
+	controller.abort();
+	try {
+		await aborted;
+		check(false, 'an aborted fetch should reject');
+	} catch (error) {
+		check((error as Error).name === 'AbortError', `an aborted fetch rejects with an AbortError (${(error as Error).name})`);
+	}
+	try {
+		await fetch(`${server}/hello`, { signal: AbortSignal.abort() });
+		check(false, 'a fetch with an aborted signal should reject');
+	} catch (error) {
+		check((error as Error).name === 'AbortError', 'an already aborted signal rejects at once');
+	}
+
 	try {
 		await fetch('http://127.0.0.1:1/');
 		check(false, 'unreachable host should reject');
