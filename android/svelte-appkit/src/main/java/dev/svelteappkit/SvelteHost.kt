@@ -37,6 +37,7 @@ class SvelteHost(private val activity: Activity, fitSystemWindows: Boolean = tru
         tree = AndroidTree(activity, root)
         runtime = JSRuntime(activity.applicationContext, tree)
         runtime.modules.activity = activity
+        runtime.register(ScreenModule()) // svelte-appkit/device
         tree.onEvent = { id, type, payload -> runtime.dispatch(id, type, payload) }
     }
 

@@ -476,6 +476,11 @@ async function modulesStep(server: string | undefined, platform: string | undefi
 		ok(success, `modules: ${message}`);
 		lines.push(`${success ? 'ok  ' : 'FAIL'} ${message}`);
 	};
+	check(hasNativeModule('screen'), 'the host lists the built-in screen module');
+	check((await failure(callNative('screen', 'missing'))) === 'unknown-method', 'the screen module rejects an unknown method');
+	await callNative('screen', 'keepAwake', true);
+	await callNative('screen', 'keepAwake', false);
+	check(true, 'screen keepAwake on and off');
 	check(hasNativeModule('selftest'), 'the host lists the selftest module');
 	const value = { text: 'héllo', n: 4.5, list: [1, null, true], nested: { ok: 'yes' } };
 	const echoed = await callNative('selftest', 'echo', value);

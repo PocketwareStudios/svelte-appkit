@@ -24,6 +24,7 @@
 		"./discovery": "./src/discovery.ts",
 		"./modules": "./src/modules.ts",
 		"./google": "./src/google.ts",
+		"./device": "./src/device.ts",
 		"./assets": {
 			"types": "./assets.d.ts"
 		},

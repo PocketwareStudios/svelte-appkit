@@ -204,6 +204,20 @@ const off = onNativeEvent('player', 'progress', (p) => console.log(p)); // Modul
 A module's `attach(to:)` gets a `ModuleHost`: `emit(event, payload)`, and the window (Apple) or
 activity (Android) to present native UI from.
 
+### Keep the screen awake
+
+Every host registers a built-in `screen` module, with a small wrapper, for a phone that hosts a session
+and must not lock:
+
+```ts
+import { keepScreenAwake } from 'svelte-appkit/device';
+await keepScreenAwake(true); // false lets it sleep again
+```
+
+iOS sets `isIdleTimerDisabled`, macOS holds a display-sleep power assertion, Android sets
+`FLAG_KEEP_SCREEN_ON`. It lasts while the app is in front: a foreground service for background hosting
+on Android is not provided.
+
 ### Sign in with Google
 
 The first module, on every platform, with the same JS API:
