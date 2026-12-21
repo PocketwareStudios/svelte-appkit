@@ -145,6 +145,9 @@ wss.on('listening', () => console.log(wss.address())); // { port: 3777, addresse
 wss.on('connection', (socket) => socket.on('message', (data) => socket.send(`echo: ${data}`)));
 ```
 
+If another server has the port, the `error` event's `code` is `EADDRINUSE`, as in Node, and `close`
+follows.
+
 It runs on Network.framework on macOS and iOS (`SvelteNativeCore/ServerHost.swift`) and on
 [Java-WebSocket](https://github.com/TooTallNate/Java-WebSocket) with `NsdManager` for the
 Bonjour/DNS-SD advertisement on Android (`ServerHost.kt`). Text messages only. On iOS, an app that

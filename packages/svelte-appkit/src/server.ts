@@ -17,7 +17,7 @@
 //   serverStop(id) · serverSend(conn, text) · serverClose(conn, code, reason)
 //   serverPing(conn) · serverTerminate(conn)
 // and back into JS:
-//   __serverEvent(serverId, connId, type, data, code)
+//   __serverEvent(serverId, connId, type, data, code)   a listener's error: code 1 = port in use
 //
 // Platform notes: on iOS the app needs NSLocalNetworkUsageDescription (and NSBonjourServices for
 // the Bonjour type) in its Info.plist, and the server only runs while the app is in the
@@ -150,7 +150,10 @@ export class ServerSocket extends Emitter {
 	}
 }
 
-/** Events: listening, connection (socket: ServerSocket), error (Error), close. */
+/**
+ * Events: listening, connection (socket: ServerSocket), error (Error), close.
+ * As in Node, the error's `code` is 'EADDRINUSE' when another server has the port; `close` follows.
+ */
 export class WebSocketServer extends Emitter {
 	/** Connected clients. */
 	readonly clients = new Set<ServerSocket>();
@@ -188,7 +191,7 @@ export class WebSocketServer extends Emitter {
 					this.#address = JSON.parse(data) as ServerAddress;
 					return this.emit('listening');
 				case 'error':
-					return this.emit('error', new Error(data));
+					return this.emit('error', Object.assign(new Error(data), code === 1 && { code: 'EADDRINUSE' }));
 				case 'close':
 					servers.delete(this.#id);
 					this.#closed = true;

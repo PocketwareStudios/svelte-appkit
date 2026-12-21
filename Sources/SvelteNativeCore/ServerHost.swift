@@ -9,7 +9,8 @@ import Network
 ///
 ///   __serverEvent(serverId, connId, type, data, code)
 ///     listening  data = {"port":3777,"addresses":["192.168.2.1"]}
-///     error      data = message (connId 0: the listener failed, and a `close` follows)
+///     error      data = message (connId 0: the listener failed, and a `close` follows;
+///                code 1 = the port is already in use)
 ///     close      connId 0: the server stopped
 ///     connection data = remote address
 ///     message    data = text
@@ -68,7 +69,7 @@ final class ServerHost {
 			listener = try NWListener(using: parameters, on: nwPort)
 		} catch {
 			return DispatchQueue.main.async {
-				self.emit(id, 0, "error", "cannot listen on port \(port): \(error)")
+				self.emitListenError(id, port, error)
 				self.emit(id, 0, "close")
 			}
 		}
@@ -83,7 +84,7 @@ final class ServerHost {
 				let json = (try? JSONSerialization.data(withJSONObject: info)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
 				self.emit(id, 0, "listening", json)
 			case .failed(let error):
-				self.emit(id, 0, "error", "\(error)")
+				self.emitListenError(id, port, error)
 				self.stop(id: id)
 			default:
 				break
@@ -92,6 +93,12 @@ final class ServerHost {
 		listener.newConnectionHandler = { [weak self] connection in self?.accept(connection, server: id) }
 		listeners[id] = listener
 		listener.start(queue: .main)
+	}
+
+	private func emitListenError(_ id: Int, _ port: Int, _ error: Error) {
+		var inUse = false
+		if case .posix(.EADDRINUSE)? = error as? NWError { inUse = true }
+		emit(id, 0, "error", "cannot listen on port \(port): \(inUse ? "Address already in use" : "\(error)")", inUse ? 1 : 0)
 	}
 
 	private func stop(id: Int) {
