@@ -13,7 +13,10 @@
  * - leaves: `input`, `img`, `toggle`, `slider`, `select` (its `options` array crosses as a JSON string)
  * Bare text inside a container becomes a native `label`.
  */
+/// <reference path="./style-module.d.ts" />
 import { createRenderer } from 'svelte/renderer';
+import styleEngine from 'virtual:svelte-appkit/style';
+import type { NativeStyle } from './style';
 
 type Kind = 'element' | 'text' | 'comment' | 'fragment';
 
@@ -42,6 +45,10 @@ export class RNode {
 	listeners = new Map<string, Set<(event: unknown) => void>>();
 	/** Created on the native side (and not released since). */
 	native = false;
+	/** What `class` resolves to (see "Styles" below). */
+	style: NativeStyle = {};
+	/** The style attributes the host has now. */
+	sentStyle: Record<string, unknown> = {};
 
 	constructor(
 		readonly kind: Kind,
@@ -113,6 +120,62 @@ function touch(parent: RNode | null) {
 
 /** Attribute values cross as scalars: an array (a select's `options`) becomes a JSON string. */
 const wire = (value: unknown) => (Array.isArray(value) ? JSON.stringify(value) : value);
+// ── Styles ───────────────────────────────────────────────────────────────
+
+const INHERITED = ['color', 'size', 'weight', 'textAlign'] as const;
+
+const isOn = (value: unknown) => value != null && value !== false;
+
+function readClass(node: RNode) {
+	const classes = node.attrs.get('class');
+	node.style =
+		styleEngine && typeof classes === 'string'
+			? styleEngine.resolve(classes, nativeKind(node), { disabled: isOn(node.attrs.get('disabled')) })
+			: {};
+}
+
+/** The attributes `class` gives a node: its own style, and the text style of the boxes around it. */
+function styleAttributes(node: RNode): Record<string, unknown> {
+	const kind = nativeKind(node);
+	const style: Record<string, unknown> = { ...node.style };
+	const control = kind === 'button' || kind === 'input';
+	// Controls without a class of their own keep the system's look.
+	if (kind === 'text' || kind === 'label' || (control && Object.keys(style).length)) {
+		for (let p = node.parent; p; p = p.parent) {
+			const inherited: NativeStyle = p.style;
+			for (const key of INHERITED) style[key] ??= inherited[key];
+		}
+	}
+	// Drawn by the class instead of the system: background, border and padding replace the bezel.
+	if (control && ['background', 'borderWidth', 'padding'].some((key) => style[key] !== undefined)) style.bezel = false;
+	// The element's own attributes win.
+	for (const key of Object.keys(style)) if (style[key] === undefined || node.attrs.has(key)) delete style[key];
+	return style;
+}
+
+/** Sends what changed in a node's style, then in the text that inherits from it. */
+function sendStyle(node: RNode) {
+	if (!styleEngine) return;
+	if (node.native && node !== root) {
+		const next = styleAttributes(node);
+		for (const key of Object.keys(node.sentStyle)) {
+			if (!(key in next) && !node.attrs.has(key)) push(['attr', node.id, key, null]);
+		}
+		for (const [key, value] of Object.entries(next)) {
+			if (node.sentStyle[key] !== value) push(['attr', node.id, key, value]);
+		}
+		node.sentStyle = next;
+	}
+	if (!isLabel(node)) for (const child of node.children) sendStyle(child);
+}
+
+/** `class` or `disabled` changes the style; any other attribute may cover, or uncover, one of its values. */
+function attributeChanged(node: RNode, name: string) {
+	if (!styleEngine) return;
+	if (name === 'class' || (name === 'disabled' && node.attrs.has('class'))) readClass(node);
+	else if (!(name in node.style) && !(INHERITED as readonly string[]).includes(name)) return;
+	if (node.native) sendStyle(node);
+}
 
 /** Sends a node (and its subtree) to the native side, once. */
 function ensureNative(node: RNode) {
@@ -121,9 +184,14 @@ function ensureNative(node: RNode) {
 	push(['create', node.id, nativeKind(node)]);
 	if (node.kind === 'text') {
 		push(['text', node.id, node.data]);
+		sendStyle(node);
 		return;
 	}
 	for (const [name, value] of node.attrs) push(['attr', node.id, name, wire(value)]);
+	if (styleEngine) {
+		node.sentStyle = styleAttributes(node);
+		for (const [key, value] of Object.entries(node.sentStyle)) push(['attr', node.id, key, value]);
+	}
 	if (isLabel(node)) push(['text', node.id, textContent(node)]);
 	else if (isContainer(node)) push(['children', node.id, nativeChildren(node)]);
 }
@@ -144,6 +212,7 @@ function nativeChildren(node: RNode): number[] {
 function release(node: RNode) {
 	if (node.native) {
 		node.native = false;
+		node.sentStyle = {};
 		push(['release', node.id]);
 	}
 	for (const child of node.children) release(child);
@@ -187,6 +256,7 @@ function insertOne(parent: RNode, node: RNode, anchor: RNode | null) {
 	if (at === -1) parent.children.push(node);
 	else parent.children.splice(at, 0, node);
 	node.parent = parent;
+	if (node.native) sendStyle(node); // moved: it may inherit from other boxes now
 	touch(parent);
 }
 
@@ -221,11 +291,14 @@ const renderer = createRenderer({
 	hasAttribute: (el: RNode, name: string) => el.attrs.has(name),
 	setAttribute(el: RNode, name: string, value: unknown) {
 		el.attrs.set(name, value);
-		if (el.native) push(['attr', el.id, name, wire(value)]);
+		if (el.native && name !== 'class') push(['attr', el.id, name, wire(value)]);
+		attributeChanged(el, name);
 	},
 	removeAttribute(el: RNode, name: string) {
 		el.attrs.delete(name);
-		if (el.native) push(['attr', el.id, name, null]);
+		if (el.native && name !== 'class') push(['attr', el.id, name, null]);
+		delete el.sentStyle[name]; // the host lost it with the attribute: the class's value goes out again
+		attributeChanged(el, name);
 	},
 
 	getFirstChild: (node: RNode) => node.children[0] ?? null,

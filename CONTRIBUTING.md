@@ -19,9 +19,10 @@ the README's "Possible next steps" is the fastest way to help. Two asks:
    ios/run.sh --self-test /tmp/check-ios
    android/run.sh --self-test /tmp/check-android
    ```
+   For a change to styles, also run each with `--styled` first (`./run.sh --styled --self-test <dir>`).
    They start `tools/test-server.mjs` (Node 22) on port 8787 for the network step; set `SELFTEST_PORT`
    if that port is taken. Look at the PNGs they write: a layout bug can pass the checks.
-2. Run `pnpm check` in `js/` (0 errors).
+2. Run `pnpm check` (0 errors) and `pnpm test`.
 3. A new element needs all of these: its tag in `packages/svelte-appkit/src/renderer.ts`, its types in `packages/svelte-appkit/src/elements.d.ts`,
    a view in `AppKitTree.swift`, `UIKitTree.swift` **and** `AndroidTree.kt`, a row in the README's
    element table, and a self-test step in `js/src/selftest.ts`. If the step needs a new driver command,

@@ -6,6 +6,11 @@
 // `currentTarget.value` like the DOM does, so `e.currentTarget.value` works in both.
 
 declare module 'svelte/elements' {
+	interface NativeClass {
+		/** Needs a styling engine: `svelteAppKit({ style })`. Attributes win over it. */
+		class?: ClassValue | null;
+	}
+
 	interface NativeLayout {
 		/** take the remaining space along the parent box's axis */
 		grow?: boolean;
@@ -18,7 +23,7 @@ declare module 'svelte/elements' {
 		 * A scrolling column, or with `direction="row"` a horizontally scrolling row. Give it `grow`
 		 * or a `height`: it has no size of its own.
 		 */
-		scroll: NativeLayout & {
+		scroll: NativeLayout & NativeClass & {
 			children?: import('svelte').Snippet;
 			/** `column` (default, scrolls vertically) or `row` (scrolls horizontally) */
 			direction?: 'row' | 'column';
@@ -34,14 +39,14 @@ declare module 'svelte/elements' {
 			radius?: number;
 		};
 		/** An on/off switch (NSSwitch / UISwitch). Put a `text` next to it for its label. */
-		toggle: NativeLayout & {
+		toggle: NativeLayout & NativeClass & {
 			checked?: boolean;
 			disabled?: boolean;
 			/** flipped by the user: `e.currentTarget.checked` is the new state */
 			onchange?: (e: { currentTarget: { checked: boolean } }) => void;
 		};
 		/** A horizontal slider (NSSlider / UISlider). Values snap to `step` (none: continuous). */
-		slider: NativeLayout & {
+		slider: NativeLayout & NativeClass & {
 			value?: number;
 			/** default 0 */
 			min?: number;
@@ -54,7 +59,7 @@ declare module 'svelte/elements' {
 			/** once, when released */
 			onchange?: (e: { currentTarget: { value: number } }) => void;
 		};
-		box: NativeLayout & {
+		box: NativeLayout & NativeClass & {
 			children?: import('svelte').Snippet;
 			/** `column` (default) or `row` */
 			direction?: 'row' | 'column';

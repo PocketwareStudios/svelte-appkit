@@ -181,9 +181,15 @@ importers:
         specifier: workspace:*
         version: link:../packages/svelte-appkit
     devDependencies:
+      '@skeletonlabs/skeleton':
+        specifier: ^5.0.7
+        version: 5.0.7(tailwindcss@4.3.5)
       '@sveltejs/vite-plugin-svelte':
         specifier: ^7.3.3
-        version: 7.3.3(svelte@5.61.0)(vite@8.4.2(@types/node@22.20.8))
+        version: 7.3.3(svelte@5.61.0)(vite@8.4.2(@types/node@22.20.8)(jiti@2.7.0))
+      '@tailwindcss/node':
+        specifier: ^4.3.5
+        version: 4.3.5
       '@types/node':
         specifier: ^22.20.8
         version: 22.20.8
@@ -193,24 +199,36 @@ importers:
       svelte-check:
         specifier: ^4.8.0
         version: 4.8.0(picomatch@4.0.7)(svelte@5.61.0)(typescript@5.9.3)
+      tailwindcss:
+        specifier: ^4.3.5
+        version: 4.3.5
       typescript:
         specifier: ~5.9.3
         version: 5.9.3
       vite:
         specifier: ^8.4.2
-        version: 8.4.2(@types/node@22.20.8)
+        version: 8.4.2(@types/node@22.20.8)(jiti@2.7.0)
 
   packages/svelte-appkit:
     devDependencies:
+      '@skeletonlabs/skeleton':
+        specifier: ^5.0.7
+        version: 5.0.7(tailwindcss@4.3.5)
       '@sveltejs/vite-plugin-svelte':
         specifier: ^7.3.3
-        version: 7.3.3(svelte@5.61.0)(vite@8.4.2(@types/node@22.20.8))
+        version: 7.3.3(svelte@5.61.0)(vite@8.4.2(@types/node@22.20.8)(jiti@2.7.0))
+      '@tailwindcss/node':
+        specifier: ^4.3.5
+        version: 4.3.5
       svelte:
         specifier: 5.61.0
         version: 5.61.0
+      tailwindcss:
+        specifier: ^4.3.5
+        version: 4.3.5
       vite:
         specifier: ^8.4.2
-        version: 8.4.2(@types/node@22.20.8)
+        version: 8.4.2(@types/node@22.20.8)(jiti@2.7.0)
 
 packages:
 
@@ -337,6 +355,11 @@ packages:
   '@rolldown/pluginutils@1.1.2':
     resolution: {integrity: sha512-9r1cDtD0TxNBF9lVoW3Xj29xy+K+6581w4SN++wpqCDp+PG7i6hL1iU6H3pxy0ULkApALahn4s8uvN/AsKAIWA==}
 
+  '@skeletonlabs/skeleton@5.0.7':
+    resolution: {integrity: sha512-5j1edX0kbyGhRTHITroOHq60eBl8yWf0ueSuQUrzjligrEZdC8s69ssL6IgiLCsshsWHzXSvhRkHl3u0QJ/NWA==}
+    peerDependencies:
+      tailwindcss: ^4.0.0
+
   '@sveltejs/acorn-typescript@1.0.13':
     resolution: {integrity: sha512-wgKggnhZVL9Bfx1OaKKTrYY9BFRk6C8UAkQNUcIv1+llzYrIqy+RZm5HPKzn0NpEBvTVhTqB4kQyllZywsRBRQ==}
     peerDependencies:
@@ -352,6 +375,9 @@ packages:
     peerDependencies:
       svelte: ^5.46.4
       vite: ^8.0.0-beta.7 || ^8.0.0
+
+  '@tailwindcss/node@4.3.5':
+    resolution: {integrity: sha512-yT53FzV4ke0cr/BguDxhWMpm5MJu1O2muzk+tKw6lKHjODAsYArBbWwFbJiaksfzFv1tpkO9QHGzmfs1hJT66g==}
 
   '@types/estree@1.0.11':
     resolution: {integrity: sha512-YBdNe5JcjYR0sPhJW1QIeRCmI11YhYvaRuGCs9+WCeTTb+Yhb2BE2XMe5/wAqF10FK5g3+q1PDhQABfT7aX0gg==}
@@ -388,6 +414,10 @@ packages:
     resolution: {integrity: sha512-8L3d5HaKt6/wnWKRtwmJu7qrLM6YiGb6mxktIFfgjQzQzIAR5vAZdHioZv/252Pp4SN/xu47oxe7RlwoZzWTTA==}
     engines: {node: '>=18'}
 
+  enhanced-resolve@5.27.3:
+    resolution: {integrity: sha512-2NjfiEb9rnQdwYRribMsOKy+XV7pCs4tMw3Irqmdfw6re4dHxGdTkrbdXH54kdkOy2SOPN191ORPDpWN4K9zQQ==}
+    engines: {node: '>=10.13.0'}
+
   esm-env@1.2.2:
     resolution: {integrity: sha512-Epxrv+Nr/CaL4ZcFGPJIYLWFom+YeV1DqMLHJoEd9SYRxNbaFruBwfEX/kkHUJf55j2+TUbmDcmuilbP1TmXHA==}
 
@@ -413,8 +443,15 @@ packages:
     engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
     os: [darwin]
 
+  graceful-fs@4.2.12:
+    resolution: {integrity: sha512-iuyGF2E4oafQfPsRrG2wtY2ILupMhvtdrhzrxB+0VcjsPpSPttpfYdjnGFGsTi5MaJFjI1jOKHPQ6UTbTj9TAw==}
+
   is-reference@3.0.3:
     resolution: {integrity: sha512-ixkJoqQvAP88E6wLydLGGqCJsrFUnqoH6HnaczB8XmDH1oaWU+xxdptvikTgaEhtZ53Ky6YXiBuUI2WXLMCwjw==}
+
+  jiti@2.7.0:
+    resolution: {integrity: sha512-AC/7JofJvZGrrneWNaEnJeOLUx+JlGt7tNa0wZiRPT4MY1wmfKjt2+6O2p2uz2+skll8OZZmJMNqeke7kKbNgQ==}
+    hasBin: true
 
   lightningcss-android-arm64@1.33.0:
     resolution: {integrity: sha512-gEpRTalKdosp4Bb8qWtc2iOgE5SeIHlpS1up9bFq2wAyYhl1UdTObYiHe98zEM9SQvSoqQZ1IQD0JNpg3Ml5pg==}
@@ -496,6 +533,9 @@ packages:
   magic-string@0.30.21:
     resolution: {integrity: sha512-vd2F4YUyEXKGcLHoq+TEyCjxueSeHnFxyyjNp80yg0XV4vUhnDer/lvvlqM/arB5bXQN5K2/3oinyCRyx8T2CQ==}
 
+  magic-string@1.5.1:
+    resolution: {integrity: sha512-moag5MKy0yEu7j9XCuhob2sKCCnflNEAS3hIDi1Pra8zmU+V+A2rLXYzIvibdYWyAXW6ZPhYBMcgGsweR+uEWA==}
+
   mri@1.2.0:
     resolution: {integrity: sha512-tzzskb3bG8LvYGFF/mDTpq3jpI6Q9wc3LEmBaghu+DdCssd1FakN7Bc0hVNmEyGq1bq3RgfkCb3cmQLpNPOroA==}
     engines: {node: '>=4'}
@@ -554,6 +594,13 @@ packages:
   svelte@5.61.0:
     resolution: {integrity: sha512-XRrFBqxmxrG3E/XYjxjq0fplc+fjIS//mR6+3jJqybxWoClOMQ+zmByv/j1nY5oLwLfTvZCzBjbMCDLq5wdNUA==}
     engines: {node: '>=18'}
+
+  tailwindcss@4.3.5:
+    resolution: {integrity: sha512-FcQk9BuffmEHJP2G0XmB2SplU1aLTI7j07Kunk+U74Ny+XiWOtzXz9aujFZ/avntw1e2cOv/3PkgzflQ7gX2vQ==}
+
+  tapable@2.3.6:
+    resolution: {integrity: sha512-PLvwBVHOkT+I3o03s88ZTNf9xid1+7kS5qGKxIXUsC8iEfpmvRYCzptLiajDcpbS8tVmMUlAFQk9NdgF1UUQWA==}
+    engines: {node: '>=6'}
 
   tinyglobby@0.2.17:
     resolution: {integrity: sha512-wXR/dYpcqKmfWpEdZjiKJOwCNFndD0DMnrW/cYjVGttEkBfVgcLFHoNrlj47mjOVic9yyNu65alsgF4NQyTa2g==}
@@ -696,18 +743,32 @@ snapshots:
 
   '@rolldown/pluginutils@1.1.2': {}
 
+  '@skeletonlabs/skeleton@5.0.7(tailwindcss@4.3.5)':
+    dependencies:
+      tailwindcss: 4.3.5
+
   '@sveltejs/acorn-typescript@1.0.13(acorn@8.19.2)':
     dependencies:
       acorn: 8.19.2
 
   '@sveltejs/load-config@0.2.4': {}
 
-  '@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.61.0)(vite@8.4.2(@types/node@22.20.8))':
+  '@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.61.0)(vite@8.4.2(@types/node@22.20.8)(jiti@2.7.0))':
     dependencies:
       obug: 3.0.0
       svelte: 5.61.0
-      vite: 8.4.2(@types/node@22.20.8)
-      vitefu: 1.1.4(vite@8.4.2(@types/node@22.20.8))
+      vite: 8.4.2(@types/node@22.20.8)(jiti@2.7.0)
+      vitefu: 1.1.4(vite@8.4.2(@types/node@22.20.8)(jiti@2.7.0))
+
+  '@tailwindcss/node@4.3.5':
+    dependencies:
+      '@jridgewell/remapping': 2.3.5
+      enhanced-resolve: 5.27.3
+      jiti: 2.7.0
+      lightningcss: 1.33.0
+      magic-string: 1.5.1
+      source-map-js: 1.3.0
+      tailwindcss: 4.3.5
 
   '@types/estree@1.0.11': {}
 
@@ -731,6 +792,11 @@ snapshots:
 
   devalue@6.0.4: {}
 
+  enhanced-resolve@5.27.3:
+    dependencies:
+      graceful-fs: 4.2.12
+      tapable: 2.3.6
+
   esm-env@1.2.2: {}
 
   esrap@2.4.2:
@@ -744,9 +810,13 @@ snapshots:
   fsevents@2.3.3:
     optional: true
 
+  graceful-fs@4.2.12: {}
+
   is-reference@3.0.3:
     dependencies:
       '@types/estree': 1.0.11
+
+  jiti@2.7.0: {}
 
   lightningcss-android-arm64@1.33.0:
     optional: true
@@ -800,6 +870,10 @@ snapshots:
   locate-character@3.0.0: {}
 
   magic-string@0.30.21:
+    dependencies:
+      '@jridgewell/sourcemap-codec': 1.6.0
+
+  magic-string@1.5.1:
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
 
@@ -885,6 +959,10 @@ snapshots:
     transitivePeerDependencies:
       - '@typescript-eslint/types'
 
+  tailwindcss@4.3.5: {}
+
+  tapable@2.3.6: {}
+
   tinyglobby@0.2.17:
     dependencies:
       fdir: 6.5.0(picomatch@4.0.7)
@@ -894,7 +972,7 @@ snapshots:
 
   undici-types@6.21.0: {}
 
-  vite@8.4.2(@types/node@22.20.8):
+  vite@8.4.2(@types/node@22.20.8)(jiti@2.7.0):
     dependencies:
       lightningcss: 1.33.0
       picomatch: 4.0.7
@@ -904,10 +982,11 @@ snapshots:
     optionalDependencies:
       '@types/node': 22.20.8
       fsevents: 2.3.3
+      jiti: 2.7.0
       napi-windows-process-start-time: 0.1.0
 
-  vitefu@1.1.4(vite@8.4.2(@types/node@22.20.8)):
+  vitefu@1.1.4(vite@8.4.2(@types/node@22.20.8)(jiti@2.7.0)):
     optionalDependencies:
-      vite: 8.4.2(@types/node@22.20.8)
+      vite: 8.4.2(@types/node@22.20.8)(jiti@2.7.0)
 
   zimmerframe@1.1.5: {}

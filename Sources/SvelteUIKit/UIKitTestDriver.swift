@@ -18,8 +18,8 @@ final class UIKitTestDriver: SelfTestDriver {
 	}
 
 	private var placeholder = ""
-	private var field: UITextField? {
-		controls(UITextField.self).first { placeholder.isEmpty || $0.placeholder == placeholder }
+	private var field: NodeField? {
+		controls(NodeField.self).first { placeholder.isEmpty || $0.placeholderText == placeholder }
 	}
 
 	func focus(_ placeholder: String) -> Bool {
@@ -28,7 +28,7 @@ final class UIKitTestDriver: SelfTestDriver {
 	}
 
 	func click(_ title: String) -> Bool {
-		guard let button = controls(UIButton.self).first(where: { $0.configuration?.title == title }) else {
+		guard let button = controls(NodeButton.self).first(where: { $0.label == title }) else {
 			return false
 		}
 		button.sendActions(for: .primaryActionTriggered)
@@ -104,6 +104,17 @@ final class UIKitTestDriver: SelfTestDriver {
 		guard let select = controls(NodeSelect.self).first, select.options.contains(option) else { return false }
 		select.choose(option)
 		return true
+	}
+
+	func setAppearance(_ name: String) -> Bool {
+		window.overrideUserInterfaceStyle = name == "dark" ? .dark : name == "light" ? .light : .unspecified
+		return true
+	}
+
+	func hover(_ title: String) -> Bool {
+		let buttons = controls(NodeButton.self)
+		for button in buttons { button.isHighlighted = button.label == title }
+		return title.isEmpty || buttons.contains { $0.label == title }
 	}
 
 	func snapshot(to url: URL) {

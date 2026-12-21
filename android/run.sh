@@ -2,8 +2,11 @@
 # Builds the Svelte bundle and the Android app, then runs it on an emulator or a connected device.
 #   android/run.sh                    install and open it
 #   android/run.sh --self-test <dir>  click through the demo, pull the PNGs + view tree into <dir>, exit 0/1
+#   android/run.sh --styled [--self-test <dir>]  the same for the styled demo (js/src/styled)
 #   AVD=Pixel_9 android/run.sh        boot this emulator if no device is connected (default: the first AVD)
 set -e
+STYLED=
+if [ "$1" = "--styled" ]; then STYLED=1; shift; fi
 cd "$(dirname "$0")"
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 ADB="$ANDROID_HOME/platform-tools/adb"
@@ -11,6 +14,7 @@ PKG=dev.svelteappkit.demo
 [ -f local.properties ] || echo "sdk.dir=$ANDROID_HOME" > local.properties
 
 (cd ../js && pnpm install --silent && pnpm build >/dev/null)
+if [ -n "$STYLED" ]; then (cd ../js && pnpm build:styled >/dev/null && cp dist-styled/app.js dist/app.js); fi
 mkdir -p app/src/main/assets
 cp ../js/dist/app.js app/src/main/assets/app.js
 ./gradlew -q assembleDebug

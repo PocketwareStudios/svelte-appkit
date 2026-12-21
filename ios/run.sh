@@ -2,8 +2,11 @@
 # Builds the Svelte bundle and the iOS app, then runs it in the simulator.
 #   ios/run.sh                    open it in the Simulator
 #   ios/run.sh --self-test <dir>  click through the demo, write PNGs + the view tree to <dir>, exit 0/1
+#   ios/run.sh --styled [--self-test <dir>]  the same for the styled demo (js/src/styled)
 #   DEVICE="iPhone 18 Pro" ios/run.sh   pick another simulator (default: iPhone 17, else the first iPhone)
 set -e
+STYLED=
+if [ "$1" = "--styled" ]; then STYLED=1; shift; fi
 cd "$(dirname "$0")"
 if [ -z "$DEVICE" ]; then
 	DEVICES="$(xcrun simctl list devices available)"
@@ -14,6 +17,7 @@ echo "Simulator: $DEVICE"
 BUNDLE_ID=dev.svelte-appkit.demo
 
 (cd ../js && pnpm install --silent && pnpm build >/dev/null)
+if [ -n "$STYLED" ]; then (cd ../js && pnpm build:styled >/dev/null && cp dist-styled/app.js dist/app.js); fi
 xcodegen generate --quiet
 xcodebuild -project SvelteUIKitDemo.xcodeproj -scheme SvelteUIKitDemo \
 	-destination "platform=iOS Simulator,name=$DEVICE" -derivedDataPath build -quiet build

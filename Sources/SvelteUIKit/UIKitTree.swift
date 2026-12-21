@@ -17,6 +17,10 @@ import UIKit
 /// - `toggle`: UISwitch — checked, disabled; fires `change` (`checked`)
 /// - `img`: UIImageView — src, alt, fit, radius, width, height; fires `load` and `error`
 /// - any: grow, width, height
+///
+/// With a styling engine, `class` adds the attributes of NativeStyle (packages/svelte-appkit/src/style.d.ts):
+/// see Paint.swift for how they are drawn. `bezel` false on a button or input: drawn by its style
+/// alone, without the system's shape.
 final class UIKitTree: NativeTree {
 	private(set) var views: [Int: UIView] = [:]
 	private var kinds: [Int: String] = [:]
@@ -30,15 +34,15 @@ final class UIKitTree: NativeTree {
 	/// Set once the JS runtime exists (events go back through it).
 	var onEvent: ((Int, String, [String: Any]) -> Void)?
 
-	init(root: UIStackView) {
+	init(root: BoxView) {
 		views[0] = root
 		kinds[0] = "root"
 		ids[ObjectIdentifier(root)] = 0
 	}
 
 	/// The stack holding a container's children: the view itself for a box, the column of a scroll.
-	private func stack(for id: Int) -> UIStackView? {
-		views[id] as? UIStackView ?? (views[id] as? ScrollBox)?.column
+	private func stack(for id: Int) -> BoxView? {
+		views[id] as? BoxView ?? (views[id] as? ScrollBox)?.column
 	}
 
 	func create(_ id: Int, kind: String) {
@@ -49,12 +53,9 @@ final class UIKitTree: NativeTree {
 			ids[ObjectIdentifier(scroll.column)] = id // so its children find their parent's id
 			view = scroll
 		case "text", "label":
-			let label = UILabel()
-			label.numberOfLines = 0
-			label.font = .systemFont(ofSize: 17)
-			view = label
+			view = NodeLabel()
 		case "button":
-			let button = UIButton(configuration: .gray())
+			let button = NodeButton()
 			button.addAction(UIAction { [unowned self] _ in onEvent?(id, "click", [:]) }, for: .primaryActionTriggered)
 			view = button
 		case "img":
@@ -87,8 +88,7 @@ final class UIKitTree: NativeTree {
 			}, for: .valueChanged)
 			view = toggle
 		case "input":
-			let field = UITextField()
-			field.borderStyle = .roundedRect
+			let field = NodeField()
 			field.returnKeyType = .done
 			field.addAction(UIAction { [unowned self, unowned field] _ in
 				onEvent?(id, "input", ["value": field.text ?? ""])
@@ -98,10 +98,7 @@ final class UIKitTree: NativeTree {
 			}, for: .primaryActionTriggered)
 			view = field
 		default: // box, and unknown tags
-			let stack = UIStackView()
-			stack.axis = .vertical
-			stack.alignment = .fill
-			view = stack
+			view = BoxView()
 		}
 		view.translatesAutoresizingMaskIntoConstraints = false
 		views[id] = view
@@ -125,7 +122,7 @@ final class UIKitTree: NativeTree {
 	func setText(_ id: Int, _ text: String) {
 		switch views[id] {
 		case let label as UILabel: label.text = text
-		case let button as UIButton: button.configuration?.title = text
+		case let button as NodeButton: button.label = text
 		default: break
 		}
 	}
@@ -138,6 +135,14 @@ final class UIKitTree: NativeTree {
 			for view in wanted { stack.addArrangedSubview(view) }
 		}
 		applyGrow(stack)
+		if id == 0 { paintScreen() }
+	}
+
+	/// The outer box stops at the safe area: its background continues behind the bars.
+	private func paintScreen() {
+		let content = views[0]?.subviews.filter { !($0 is Spacer) } ?? []
+		let background = content.count == 1 ? (content[0] as? PaintedView)?.paint.background : nil
+		views[0]?.superview?.backgroundColor = background ?? .systemBackground
 	}
 
 	/// `grow`: the element takes the free space along the stack's axis. UIStackView always fills
@@ -149,7 +154,7 @@ final class UIKitTree: NativeTree {
 	/// sibling, and UIKit picked the first one. Each non-growing child also gets a weak constraint
 	/// to size 0 along the axis (priority 3: below any content's compression resistance, so it only
 	/// shrinks the child to its content); growing children don't, so they take the free space.
-	private func applyGrow(_ stack: UIStackView) {
+	private func applyGrow(_ stack: BoxView) {
 		var anyGrows = false
 		for view in stack.arrangedSubviews {
 			guard let childId = ids[ObjectIdentifier(view)] else { continue }
@@ -167,15 +172,36 @@ final class UIKitTree: NativeTree {
 				fits[ObjectIdentifier(view)] = fit
 			}
 		}
-		let spacer = stack.arrangedSubviews.first { $0 is Spacer }
-		if anyGrows {
-			spacer?.removeFromSuperview()
-		} else if spacer == nil || stack.arrangedSubviews.last !== spacer {
-			spacer?.removeFromSuperview()
-			let filler = Spacer()
-			filler.setContentHuggingPriority(.init(1), for: stack.axis)
-			filler.setContentCompressionResistancePriority(.init(1), for: stack.axis)
-			stack.addArrangedSubview(filler)
+		// Spacers take the space the children leave: after them, or before and around (`justify`).
+		let between = stack.justify == "between" && stack.arrangedSubviews.filter { !($0 is Spacer) }.count > 1
+		let before = !anyGrows && (stack.justify == "end" || stack.justify == "center")
+		let after = !anyGrows && !between && stack.justify != "end"
+		stack.distribution = between && !anyGrows ? .equalSpacing : .fill
+		defer {
+			// `gap` goes between children, not between a child and a spacer.
+			let views = stack.arrangedSubviews
+			for (view, next) in zip(views, views.dropFirst()) {
+				stack.setCustomSpacing(view is Spacer || next is Spacer ? 0 : UIStackView.spacingUseDefault, after: view)
+			}
+		}
+		let views = stack.arrangedSubviews
+		let isRight = (views.first is Spacer) == before && (views.last is Spacer) == after
+			&& views.filter { $0 is Spacer }.count == (before ? 1 : 0) + (after ? 1 : 0)
+		guard !isRight || views.count < 2 else { return }
+		for view in views where view is Spacer { view.removeFromSuperview() }
+		var first: Spacer?
+		if before {
+			let spacer = Spacer(along: stack.axis)
+			stack.insertArrangedSubview(spacer, at: 0)
+			first = spacer
+		}
+		if after {
+			let spacer = Spacer(along: stack.axis)
+			stack.addArrangedSubview(spacer)
+			if let first {
+				(stack.axis == .vertical ? first.heightAnchor.constraint(equalTo: spacer.heightAnchor)
+					: first.widthAnchor.constraint(equalTo: spacer.widthAnchor)).isActive = true
+			}
 		}
 	}
 
@@ -184,17 +210,25 @@ final class UIKitTree: NativeTree {
 		switch name {
 		case "grow":
 			if value.isOn { grows.insert(id) } else { grows.remove(id) }
-			if let parent = view.superview as? UIStackView { applyGrow(parent) }
+			if let parent = view.superview as? BoxView { applyGrow(parent) }
 			return
 		case "width", "height":
 			setSize(id, view, name, value.number)
 			return
-		case "background":
-			view.backgroundColor = value.string.flatMap(Self.color)
+		case "background", "radius", "borderWidth", "borderColor", "hoverBackground":
+			guard let painted = view as? PaintedView else { break }
+			switch name {
+			case "background": painted.paint.background = value.string.flatMap(Self.color)
+			case "radius": painted.paint.radius = value.number ?? 0
+			case "borderWidth": painted.paint.borderWidth = value.number ?? 0
+			case "borderColor": painted.paint.borderColor = value.string.flatMap(Self.color)
+			default: painted.paint.hoverBackground = value.string.flatMap(Self.color)
+			}
+			painted.repaint()
+			if name == "background", view.superview === views[0] { paintScreen() }
 			return
-		case "radius":
-			view.layer.cornerRadius = value.number ?? 0
-			view.clipsToBounds = true
+		case "opacity":
+			if let button = view as? NodeButton { button.opacity = value.number ?? 1 } else { view.alpha = value.number ?? 1 }
 			return
 		default: break
 		}
@@ -209,9 +243,12 @@ final class UIKitTree: NativeTree {
 			case "gap": stack.spacing = value.number ?? 0
 			case "stick": (view as? ScrollBox)?.stickToEnd = value.string == "end"
 			case "padding":
-				let p = value.number ?? 0
+				let p = Self.insets(value)
 				stack.isLayoutMarginsRelativeArrangement = true
-				stack.directionalLayoutMargins = NSDirectionalEdgeInsets(top: p, leading: p, bottom: p, trailing: p)
+				stack.directionalLayoutMargins = NSDirectionalEdgeInsets(top: p.top, leading: p.left, bottom: p.bottom, trailing: p.right)
+			case "justify":
+				stack.justify = value.string
+				applyGrow(stack)
 			case "align":
 				crossAlign[id] = value.string
 				applyAlignment(id, stack)
@@ -263,14 +300,22 @@ final class UIKitTree: NativeTree {
 				box.accessibilityLabel = value.string
 			default: break
 			}
-		case let button as UIButton:
-			if name == "disabled" { button.isEnabled = !value.isOn }
-		case let field as UITextField:
+		case let button as NodeButton:
+			switch name {
+			case "disabled": button.isEnabled = !value.isOn
+			case "bezel": button.styled = value.raw != nil && !value.isOn
+			case "padding": button.padding = Self.insets(value)
+			case "size": button.textSize = value.number
+			case "weight": button.textWeight = value.string.map(Self.weight)
+			case "color": button.textColor = value.string.flatMap(Self.color)
+			default: break
+			}
+		case let field as NodeField:
 			switch name {
 			case "value":
 				let text = value.string ?? ""
 				if field.text != text { field.text = text } // don't move the caret needlessly
-			case "placeholder": field.placeholder = value.string
+			case "placeholder": field.placeholderText = value.string
 			case "type":
 				let type = value.string ?? "text"
 				field.isSecureTextEntry = type == "password"
@@ -280,20 +325,32 @@ final class UIKitTree: NativeTree {
 				field.autocapitalizationType = plain ? .none : .sentences
 				field.autocorrectionType = plain ? .no : .default
 				field.spellCheckingType = plain ? .no : .default
+			case "bezel": field.styled = value.raw != nil && !value.isOn
+			case "padding": field.padding = Self.insets(value)
+			case "placeholderColor": field.placeholderColor = value.string.flatMap(Self.color)
+			case "color": field.textColor = value.string.flatMap(Self.color) ?? .label
+			case "textAlign": field.textAlignment = Self.textAlignment(value.string)
+			case "size", "weight": field.font = font(id, name, value)
 			default: break
 			}
-		case let label as UILabel:
-			var font = fonts[id] ?? (17, .regular)
+		case let label as NodeLabel:
 			switch name {
-			case "size": font.size = value.number ?? 17
-			case "weight": font.weight = Self.weight(value.string)
+			case "size", "weight": label.font = font(id, name, value)
 			case "color": label.textColor = value.string.flatMap(Self.color) ?? .label
-			default: return
+			case "padding": label.padding = Self.insets(value)
+			case "textAlign": label.textAlignment = Self.textAlignment(value.string)
+			default: break
 			}
-			fonts[id] = font
-			label.font = .systemFont(ofSize: font.size, weight: font.weight)
 		default: break
 		}
+	}
+
+	/// The font of a label or input after its `size` or `weight` changed.
+	private func font(_ id: Int, _ name: String, _ value: AttributeValue) -> UIFont {
+		var font = fonts[id] ?? (17, .regular)
+		if name == "size" { font.size = value.number ?? 17 } else { font.weight = Self.weight(value.string) }
+		fonts[id] = font
+		return .systemFont(ofSize: font.size, weight: font.weight)
 	}
 
 	/// Cross-axis alignment; default: fill in a column, center in a row (UIStackView has fill).
@@ -346,7 +403,31 @@ final class UIKitTree: NativeTree {
 		sizeConstraints[id] = constraints
 	}
 
+	/// `padding`: one number, or "top right bottom left".
+	static func insets(_ value: AttributeValue) -> UIEdgeInsets {
+		if let p = value.number { return UIEdgeInsets(top: p, left: p, bottom: p, right: p) }
+		let sides = (value.string ?? "").split(separator: " ").compactMap { Double($0) }
+		guard sides.count == 4 else { return .zero }
+		return UIEdgeInsets(top: sides[0], left: sides[3], bottom: sides[2], right: sides[1])
+	}
+
+	static func textAlignment(_ value: String?) -> NSTextAlignment {
+		switch value {
+		case "center": return .center
+		case "end": return .right
+		default: return .natural
+		}
+	}
+
+	/// A color attribute. `light-dark(…)` becomes a dynamic color: it follows the system's theme.
 	static func color(_ value: String) -> UIColor? {
+		let (light, dark) = splitLightDark(value)
+		guard light != dark else { return plainColor(light) }
+		guard let light = plainColor(light), let dark = plainColor(dark) else { return nil }
+		return UIColor { $0.userInterfaceStyle == .dark ? dark : light }
+	}
+
+	private static func plainColor(_ value: String) -> UIColor? {
 		switch value {
 		case "secondary": return .secondaryLabel
 		case "accent": return .tintColor
@@ -378,14 +459,15 @@ final class UIKitTree: NativeTree {
 		case let slider as UISlider: line += " value \(formatSliderValue(Double(slider.value)))"
 		case let toggle as UISwitch: line += toggle.isOn ? " checked" : " unchecked"
 		case let box as ImageBox: line += " \(box.state)"
-		case let select as NodeSelect: line += " \"\(select.selected ?? "")\""
-		case let button as UIButton: line += " \"\(button.configuration?.title ?? "")\""
+		case let select as NodeSelect: line += " \"\(select.selectedOption ?? "")\""
+		case let button as NodeButton: line += " \"\(button.label)\""
 		case let field as UITextField where field.isSecureTextEntry:
 			line += " \"\(String(repeating: "•", count: field.text?.count ?? 0))\" password"
 		case let field as UITextField: line += " \"\(field.text ?? "")\""
 		case let label as UILabel: line += " \"\(label.text ?? "")\""
 		default: break
 		}
+		if let view = view as? PaintedView { line += view.paint.description(in: view.traitCollection, pressed: view.isPressed) }
 		var out = line + "\n"
 		if let scroll = view as? ScrollBox {
 			out.removeLast() // the newline: add the content size to the scroll's line
@@ -399,7 +481,15 @@ final class UIKitTree: NativeTree {
 }
 
 /// Takes a stack's free space when none of its children has `grow`.
-private final class Spacer: UIView {}
+private final class Spacer: UIView {
+	init(along axis: NSLayoutConstraint.Axis) {
+		super.init(frame: .zero)
+		setContentHuggingPriority(.init(1), for: axis)
+		setContentCompressionResistancePriority(.init(1), for: axis)
+	}
+
+	required init?(coder: NSCoder) { fatalError("not used") }
+}
 
 /// `slider`: a UISlider that snaps to `step` and keeps the value JS asked for (re-applied when
 /// min/max change, since UISlider clamps on set).
@@ -417,7 +507,8 @@ final class NodeSlider: UISlider {
 
 /// `img`: a UIImageView that remembers its `src` and load state; its natural size is the image's,
 /// until `width`/`height` say otherwise.
-final class ImageBox: UIImageView {
+final class ImageBox: UIImageView, PaintedView {
+	let paint = Paint()
 	var src: String?
 	/// For describe(): empty, loading, loaded W×H, failed.
 	var state = "empty"
@@ -426,9 +517,15 @@ final class ImageBox: UIImageView {
 		super.init(frame: .zero)
 		contentMode = .scaleAspectFit
 		clipsToBounds = true
+		repaintOnThemeChange()
 	}
 
 	required init?(coder: NSCoder) { fatalError("not used") }
+
+	override func layoutSubviews() {
+		super.layoutSubviews()
+		repaint()
+	}
 }
 
 /// `select`: a button that shows the selected option and opens a menu of the options (the menu
@@ -437,7 +534,7 @@ final class NodeSelect: UIButton {
 	var options: [String] = []
 	var wanted: String?
 	var onChange: ((String) -> Void)?
-	private(set) var selected: String?
+	private(set) var selectedOption: String?
 
 	init() {
 		super.init(frame: .zero)
@@ -451,7 +548,7 @@ final class NodeSelect: UIButton {
 	/// Rebuilds the menu with `wanted` checked (the first option when it isn't one).
 	func sync() {
 		let current = wanted.flatMap { options.contains($0) ? $0 : nil } ?? options.first
-		selected = current
+		selectedOption = current
 		menu = UIMenu(children: options.map { title in
 			UIAction(title: title, state: title == current ? .on : .off) { [weak self] _ in self?.choose(title) }
 		})
@@ -460,15 +557,16 @@ final class NodeSelect: UIButton {
 	/// What picking an option in the menu does.
 	func choose(_ title: String) {
 		wanted = title
-		selected = title
+		selectedOption = title
 		onChange?(title)
 	}
 }
 
 /// `scroll`: a UIScrollView whose content is a stack as wide as the scroll view (vertical scroll) or,
 /// with `direction="row"`, as tall as it (horizontal scroll).
-final class ScrollBox: UIScrollView {
-	let column = UIStackView()
+final class ScrollBox: UIScrollView, PaintedView {
+	let paint = Paint()
+	let column = BoxView()
 	/// Ties the content to the scroll view across the scrolling axis.
 	private var extent: NSLayoutConstraint!
 	/// `stick="end"`: start at the end of the content and stay there as it grows, unless the user
@@ -490,8 +588,7 @@ final class ScrollBox: UIScrollView {
 	init() {
 		super.init(frame: .zero)
 		alwaysBounceVertical = true
-		column.axis = .vertical
-		column.alignment = .fill
+		repaintOnThemeChange()
 		column.translatesAutoresizingMaskIntoConstraints = false
 		addSubview(column)
 		extent = column.widthAnchor.constraint(equalTo: frameLayoutGuide.widthAnchor)

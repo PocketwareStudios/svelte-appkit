@@ -25,11 +25,20 @@ jobs:
         working-directory: js
         run: pnpm install --frozen-lockfile && pnpm check
 
+      - name: Styling engine tests
+        run: pnpm test
+
       - name: macOS self-test
         run: ./run.sh --self-test "$RUNNER_TEMP/mac"
 
+      - name: macOS styled self-test
+        run: ./run.sh --styled --self-test "$RUNNER_TEMP/mac-styled"
+
       - name: iOS self-test (Simulator)
         run: ios/run.sh --self-test "$RUNNER_TEMP/ios"
+
+      - name: iOS styled self-test (Simulator)
+        run: ios/run.sh --styled --self-test "$RUNNER_TEMP/ios-styled"
 
       - name: Upload snapshots
         if: always()
@@ -38,7 +47,9 @@ jobs:
           name: self-test
           path: |
             ${{ runner.temp }}/mac
+            ${{ runner.temp }}/mac-styled
             ${{ runner.temp }}/ios
+            ${{ runner.temp }}/ios-styled
 
   android:
     runs-on: ubuntu-latest
@@ -72,11 +83,15 @@ jobs:
           api-level: 35
           arch: x86_64
           target: google_apis
-          script: android/run.sh --self-test "$RUNNER_TEMP/android"
+          script: |
+            android/run.sh --self-test "$RUNNER_TEMP/android"
+            android/run.sh --styled --self-test "$RUNNER_TEMP/android-styled"
 
       - name: Upload snapshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: self-test-android
-          path: ${{ runner.temp }}/android
+          path: |
+            ${{ runner.temp }}/android
+            ${{ runner.temp }}/android-styled

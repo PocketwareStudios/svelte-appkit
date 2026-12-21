@@ -7,9 +7,12 @@ import { svelte } from '@sveltejs/vite-plugin-svelte';
 /** Every compiled component imports the renderer by this absolute path (relative ones aren't allowed). */
 export const rendererPath = fileURLToPath(new URL('./src/renderer.ts', import.meta.url));
 
+const STYLE_MODULE = 'virtual:svelte-appkit/style';
+
 /** @param {import('./vite.d.ts').SvelteAppKitOptions} [options] */
 export function svelteAppKit(options = {}) {
-	const { entry = 'src/main.ts', outDir = 'dist', fileName = 'app.js', svelte: svelteOptions = {} } = options;
+	const { entry = 'src/main.ts', outDir = 'dist', fileName = 'app.js', svelte: svelteOptions = {}, style } = options;
+	let root = process.cwd();
 	return [
 		svelte({
 			...svelteOptions,
@@ -39,6 +42,20 @@ export function svelteAppKit(options = {}) {
 						emptyOutDir: true
 					}
 				};
+			},
+			configResolved(config) {
+				root = config.root;
+			},
+			// The styling engine the renderer imports (src/style.d.ts), or null: classes are ignored.
+			resolveId: (id) => (id === STYLE_MODULE ? `\0${STYLE_MODULE}` : undefined),
+			load(id) {
+				if (id !== `\0${STYLE_MODULE}`) return;
+				if (!style) return 'export default null;';
+				return style.load({
+					root,
+					warn: (message) => this.warn(`[${style.name}] ${message}`),
+					watch: (file) => this.addWatchFile(file)
+				});
 			}
 		}
 	];

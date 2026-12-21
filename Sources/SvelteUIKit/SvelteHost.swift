@@ -21,9 +21,7 @@ public final class SvelteHost {
 	public init() {
 		let content = UIView()
 		content.backgroundColor = .systemBackground
-		let root = UIStackView()
-		root.axis = .vertical
-		root.alignment = .fill
+		let root = BoxView()
 		root.translatesAutoresizingMaskIntoConstraints = false
 		content.addSubview(root)
 		let guide = content.safeAreaLayoutGuide

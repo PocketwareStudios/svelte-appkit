@@ -30,6 +30,13 @@
 		"./assets": {
 			"types": "./assets.d.ts"
 		},
+		"./style": {
+			"types": "./src/style.d.ts"
+		},
+		"./skeleton": {
+			"types": "./skeleton/index.d.ts",
+			"default": "./skeleton/index.js"
+		},
 		"./elements": {
 			"types": "./src/elements.d.ts"
 		},
@@ -40,18 +47,39 @@
 	},
 	"files": [
 		"src",
+		"skeleton",
 		"vite.js",
 		"vite.d.ts",
 		"assets.d.ts"
 	],
+	"scripts": {
+		"test": "node --test test/*.test.js"
+	},
 	"peerDependencies": {
+		"@skeletonlabs/skeleton": "^5.0.7",
 		"@sveltejs/vite-plugin-svelte": ">=6",
+		"@tailwindcss/node": "^4.3.5",
 		"svelte": "^5.61.0",
+		"tailwindcss": "^4.3.5",
 		"vite": ">=7"
 	},
+	"peerDependenciesMeta": {
+		"@skeletonlabs/skeleton": {
+			"optional": true
+		},
+		"@tailwindcss/node": {
+			"optional": true
+		},
+		"tailwindcss": {
+			"optional": true
+		}
+	},
 	"devDependencies": {
+		"@skeletonlabs/skeleton": "^5.0.7",
 		"@sveltejs/vite-plugin-svelte": "^7.3.3",
+		"@tailwindcss/node": "^4.3.5",
 		"svelte": "5.61.0",
+		"tailwindcss": "^4.3.5",
 		"vite": "^8.4.2"
 	}
 }

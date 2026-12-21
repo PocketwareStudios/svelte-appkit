@@ -49,6 +49,14 @@ public struct AttributeValue {
 	public var string: String? { raw.map { "\($0)" } }
 }
 
+/// A color attribute's parts: `light-dark(#…, #…)` gives both, any other value the same one twice.
+public func splitLightDark(_ value: String) -> (light: String, dark: String) {
+	guard value.hasPrefix("light-dark("), value.hasSuffix(")") else { return (value, value) }
+	let parts = value.dropFirst("light-dark(".count).dropLast().split(separator: ",")
+		.map { $0.trimmingCharacters(in: .whitespaces) }
+	return parts.count == 2 ? (parts[0], parts[1]) : (value, value)
+}
+
 /// sRGB components of `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`, each 0–1.
 public func parseHexColor(_ value: String) -> (red: Double, green: Double, blue: Double, alpha: Double)? {
 	var hex = value.trimmingCharacters(in: .whitespaces)
