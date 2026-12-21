@@ -218,6 +218,20 @@ iOS sets `isIdleTimerDisabled`, macOS holds a display-sleep power assertion, And
 `FLAG_KEEP_SCREEN_ON`. It lasts while the app is in front: a foreground service for background hosting
 on Android is not provided.
 
+### Pick a file
+
+A built-in `files` module opens the system's document picker (`NSOpenPanel`, `UIDocumentPickerViewController`,
+`ACTION_OPEN_DOCUMENT`) and returns the file's bytes, for example to upload them to a presigned URL:
+
+```ts
+import { pickFile } from 'svelte-appkit/files';
+const file = await pickFile({ types: ['image/*', 'application/pdf'] }); // null if the user cancels
+if (file) await fetch(presignedUrl, { method: 'PUT', headers: { 'Content-Type': file.type }, body: file.bytes });
+```
+
+The file is read whole into memory (`maxBytes`, default 50 MB, else it rejects with `too-large`). On Android
+the activity forwards its result: `override fun onActivityResult(...) { host.onActivityResult(requestCode, resultCode, data) }`.
+
 ### Sign in with Google
 
 The first module, on every platform, with the same JS API:

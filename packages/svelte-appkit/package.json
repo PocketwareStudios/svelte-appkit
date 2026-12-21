@@ -25,6 +25,7 @@
 		"./modules": "./src/modules.ts",
 		"./google": "./src/google.ts",
 		"./device": "./src/device.ts",
+		"./files": "./src/files.ts",
 		"./assets": {
 			"types": "./assets.d.ts"
 		},
