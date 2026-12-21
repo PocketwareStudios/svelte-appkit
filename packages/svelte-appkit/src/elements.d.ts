@@ -19,9 +19,19 @@ declare module 'svelte/elements' {
 	}
 
 	export interface SvelteHTMLElements {
-		/** A vertically scrolling column. Give it `grow` or a `height`: it has no size of its own. */
+		/**
+		 * A scrolling column, or with `direction="row"` a horizontally scrolling row. Give it `grow`
+		 * or a `height`: it has no size of its own.
+		 */
 		scroll: NativeLayout & NativeClass & {
 			children?: import('svelte').Snippet;
+			/** `column` (default, scrolls vertically) or `row` (scrolls horizontally) */
+			direction?: 'row' | 'column';
+			/**
+			 * `end`: start scrolled to the end, and follow the content as it grows unless the user
+			 * scrolled away from the end (a chat log, newest last). Vertical scrolls only.
+			 */
+			stick?: 'end';
 			gap?: number;
 			padding?: number;
 			align?: 'start' | 'center' | 'end' | 'fill';
@@ -70,6 +80,12 @@ declare module 'svelte/elements' {
 		// `color` already exists: `#rrggbb`, or `secondary` / `accent` / `label` (system colors)
 	}
 	interface HTMLButtonAttributes extends NativeLayout {}
+	// <select>: a pop-up menu of strings (NSPopUpButton / UIMenu button / Spinner). No <option>
+	// children: pass `options`. `value` is the selected option (default: the first), `disabled`, and
+	// `onchange` fires once the user picks: `e.currentTarget.value` is the chosen option.
+	interface HTMLSelectAttributes extends NativeLayout {
+		options?: string[];
+	}
 	// <img>: `src` (data: or http(s) URL), `alt`, `width`, `height`; `onload` / `onerror`
 	// (`e.currentTarget.naturalWidth` / `naturalHeight` after a load). `width`/`height` already exist.
 	interface HTMLImgAttributes {

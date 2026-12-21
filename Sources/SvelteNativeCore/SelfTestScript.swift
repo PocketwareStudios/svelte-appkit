@@ -30,6 +30,8 @@ public protocol SelfTestDriver: AnyObject {
 	/// Moves the first slider to `value` the way a drag does (continuous action); with `release`,
 	/// ends the drag instead (the release action, at the current value).
 	func slide(to value: Double?, release: Bool) -> Bool
+	/// Picks `option` in the first select the way the user does (the control's action).
+	func pick(_ option: String) -> Bool
 	/// Switches the app to the `dark` or `light` appearance, or back to the system's (`auto`).
 	func setAppearance(_ name: String) -> Bool
 	/// Puts the pointer over the button with this title, or a finger on it ("" = none).
@@ -86,6 +88,7 @@ public final class SelfTestScript {
 		case "flipToggle": return driver.flipToggle()
 		case "slide": return driver.slide(to: arg.toDouble(), release: false)
 		case "release": return driver.slide(to: nil, release: true)
+		case "pick": return driver.pick(text)
 		case "appearance": return driver.setAppearance(text)
 		case "hover": return driver.hover(text)
 		case "scrollMetrics":

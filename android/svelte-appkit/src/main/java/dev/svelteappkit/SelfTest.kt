@@ -15,6 +15,7 @@ import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.CompoundButton
 import android.widget.EditText
+import android.widget.HorizontalScrollView
 import android.widget.ScrollView
 import android.widget.TextView
 import java.io.File
@@ -56,6 +57,7 @@ class SelfTest(
             "flipToggle" -> flipToggle()
             "slide" -> slide((arg as? Number)?.toDouble(), release = false)
             "release" -> slide(null, release = true)
+            "pick" -> controls<NodeSelect>().firstOrNull()?.pick(text) ?: false
             "scrollMetrics" -> scrollView()?.let {
                 "{\"visible\":${it.height / density},\"content\":${it.column.height / density}}"
             } ?: ""
@@ -126,7 +128,7 @@ class SelfTest(
     private fun scrollToEnd(): Boolean {
         val scroll = scrollView() ?: return false
         // After any pending layout pass (it runs before posted tasks), so the end is the final one.
-        scroll.post { scroll.scrollTo(0, scroll.column.height - scroll.height) }
+        scroll.post { scroll.scrollToEnd() }
         return true
     }
 
@@ -151,7 +153,7 @@ class SelfTest(
         if (!Rect(0, 0, window.width, window.height).contains(rect)) return@any false
         var ancestor = label.parent
         while (ancestor is View) {
-            if (ancestor is ScrollView && !windowRect(ancestor).contains(rect)) return@any false
+            if ((ancestor is ScrollView || ancestor is HorizontalScrollView) && !windowRect(ancestor).contains(rect)) return@any false
             ancestor = ancestor.parent
         }
         true

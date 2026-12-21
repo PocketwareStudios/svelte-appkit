@@ -21,12 +21,17 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
+import android.widget.Spinner
 import android.widget.Switch
 import android.widget.TextView
 import org.json.JSONArray
@@ -40,9 +45,9 @@ import kotlin.math.roundToInt
  * and AppKitTree.swift, with the same elements and attributes (see the README).
  *
  * - `root` (id 0) and `box`: [BoxLayout] (a LinearLayout); `grow` is the child's layout weight
- * - `scroll`: [ScrollBox], a ScrollView around a column
+ * - `scroll`: [ScrollBox], a ScrollView around a column (`direction="row"`: a HorizontalScrollView)
  * - `text` / `label`: TextView; `button`: Button; `input`: EditText
- * - `slider`: [NodeSlider] (SeekBar); `toggle`: [NodeSwitch] (Switch); `img`: [ImageBox] (ImageView)
+ * - `select`: [NodeSelect] (Spinner); `slider`: [NodeSlider] (SeekBar); `toggle`: [NodeSwitch] (Switch); `img`: [ImageBox] (ImageView)
  *
  * With a styling engine, `class` adds the attributes of NativeStyle (packages/svelte-appkit/src/style.d.ts):
  * see [Paint] for how they are drawn.
@@ -128,6 +133,9 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
             "img" -> ImageBox(context)
             "slider" -> NodeSlider(context).apply {
                 onInput = { onEvent?.invoke(id, "input", mapOf("value" to it)) }
+                onChange = { onEvent?.invoke(id, "change", mapOf("value" to it)) }
+            }
+            "select" -> NodeSelect(context).apply {
                 onChange = { onEvent?.invoke(id, "change", mapOf("value" to it)) }
             }
             "toggle" -> NodeSwitch(context).apply {
@@ -269,9 +277,11 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
             when (name) {
                 "direction" -> {
                     stack.orientation = if (value.string == "row") LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+                    (view as? ScrollBox)?.setHorizontal(value.string == "row")
                     layoutChildren(stack)
                 }
                 "gap" -> stack.gap = dp(value.number ?: 0.0)
+                "stick" -> (view as? ScrollBox)?.stickToEnd = value.string == "end"
                 "padding" -> {
                     val (top, right, bottom, left) = (value.sides ?: listOf(0.0, 0.0, 0.0, 0.0)).map { dp(it) }
                     stack.setPadding(left, top, right, bottom)
@@ -291,6 +301,11 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
                 "min" -> view.setFromJS(min = value.number ?: 0.0)
                 "max" -> view.setFromJS(max = value.number ?: 100.0)
                 "step" -> view.setFromJS(step = value.number ?: 0.0)
+                "disabled" -> view.isEnabled = !value.isOn
+            }
+            is NodeSelect -> when (name) {
+                "options" -> view.setOptions(parseOptions(value.string))
+                "value" -> view.setValue(value.string)
                 "disabled" -> view.isEnabled = !value.isOn
             }
             is NodeSwitch -> when (name) {
@@ -377,18 +392,27 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
             .append("<$kind> [${toDp(view.left)},${toDp(view.top)} ${toDp(view.width)}×${toDp(view.height)}]")
         when (view) {
             is NodeSlider -> out.append(" value ${formatSliderValue(view.value)}")
+            is NodeSelect -> out.append(" \"${view.selected ?: ""}\"")
             is NodeSwitch -> out.append(if (view.isChecked) " checked" else " unchecked")
             is ImageBox -> out.append(" ${view.state}")
             is NodeField -> out.append(
                 if (view.isPassword) " \"${"•".repeat(view.text.length)}\" password" else " \"${view.text}\""
             )
             is TextView -> out.append(" \"${view.text}\"")
-            is ScrollBox -> out.append(" content ${toDp(view.column.height)} at ${toDp(view.scrollY)}")
+            is ScrollBox -> out.append(" content ${toDp(view.contentLength)} at ${toDp(view.offset)}")
         }
         out.append(ids[view]?.let { paints[it]?.describe() } ?: "")
         out.append('\n')
         val stack = view as? BoxLayout ?: (view as? ScrollBox)?.column ?: return
         for (i in 0 until stack.childCount) describe(stack.getChildAt(i), depth + 1, out)
+    }
+
+    /** A JSON array of strings (how the renderer sends a select's `options`). */
+    private fun parseOptions(json: String?): List<String> = try {
+        val array = org.json.JSONArray(json ?: "[]")
+        List(array.length()) { array.get(it).toString() }
+    } catch (e: org.json.JSONException) {
+        emptyList()
     }
 
     companion object {
@@ -499,12 +523,59 @@ class BoxLayout(context: Context) : LinearLayout(context) {
     }
 }
 
-/** `scroll`: a vertical ScrollView whose content is a column as wide as the scroll view. */
-class ScrollBox(context: Context) : ScrollView(context) {
+/**
+ * `scroll`: a ScrollView whose content is a column as wide as the scroll view, or with
+ * `direction="row"` a HorizontalScrollView whose content is a row as tall as it. The two scrollers
+ * are swapped in one FrameLayout, with the same [column] moved between them.
+ */
+class ScrollBox(context: Context) : FrameLayout(context) {
     val column = BoxLayout(context)
+    private val vertical = ScrollView(context)
+    private val horizontal = HorizontalScrollView(context)
+    private var isHorizontal = false
+
+    /** `stick="end"`: start at the end of the content and stay there as it grows, unless the user scrolled away from the end. */
+    var stickToEnd = false
+        set(value) {
+            field = value
+            if (value) vertical.post { vertical.scrollTo(0, maxOf(0, column.height - vertical.height)) }
+        }
 
     init {
-        addView(column, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        setHorizontal(false)
+        column.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            val length = bottom - top
+            val oldLength = oldBottom - oldTop
+            if (!stickToEnd || isHorizontal || length == oldLength) return@addOnLayoutChangeListener
+            // At the end before the change (or never laid out yet): follow the content.
+            if (oldLength == 0 || vertical.scrollY + vertical.height >= oldLength - 1) {
+                vertical.post { vertical.scrollTo(0, maxOf(0, column.height - vertical.height)) }
+            }
+        }
+    }
+
+    fun setHorizontal(on: Boolean) {
+        isHorizontal = on
+        val (old, next) = if (on) vertical to horizontal else horizontal to vertical
+        old.removeAllViews()
+        removeView(old)
+        if (next.parent == null) addView(next, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        next.addView(
+            column,
+            if (on) LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT)
+            else LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+        )
+    }
+
+    /** How far the content is scrolled along the scrolling axis, in pixels. */
+    val offset get() = if (isHorizontal) horizontal.scrollX else vertical.scrollY
+
+    /** The content's length along the scrolling axis, in pixels. */
+    val contentLength get() = if (isHorizontal) column.width else column.height
+
+    fun scrollToEnd() {
+        if (isHorizontal) horizontal.scrollTo(column.width - horizontal.width, 0)
+        else vertical.scrollTo(0, column.height - vertical.height)
     }
 }
 
@@ -569,6 +640,56 @@ class NodeSlider(context: Context) : SeekBar(context) {
 
     /** What lifting the finger does. */
     fun release() = listener.onStopTrackingTouch(this)
+}
+
+/** `select`: a Spinner over the options; [onChange] only fires for a pick by the user. */
+class NodeSelect(context: Context) : Spinner(context) {
+    private var options = emptyList<String>()
+    private var wanted: String? = null
+    /** The option on show (what JS asked for, or the first). */
+    var selected: String? = null
+        private set
+    var onChange: ((String) -> Unit)? = null
+
+    init {
+        onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                val picked = options.getOrNull(position) ?: return
+                if (picked == selected) return // the selection sync() made, reported late
+                selected = picked
+                wanted = picked
+                onChange?.invoke(picked)
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+    }
+
+    fun setOptions(options: List<String>) {
+        this.options = options
+        sync()
+    }
+
+    fun setValue(value: String?) {
+        wanted = value
+        sync()
+    }
+
+    /** What the user picking `option` in the dropdown does (the listener reports it). */
+    fun pick(option: String): Boolean {
+        val index = options.indexOf(option)
+        if (index < 0) return false
+        setSelection(index)
+        return true
+    }
+
+    private fun sync() {
+        val index = options.indexOf(wanted).takeIf { it >= 0 } ?: 0
+        selected = options.getOrNull(index)
+        adapter = ArrayAdapter(context, android.R.layout.simple_spinner_item, options).also {
+            it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        }
+        setSelection(index, false)
+    }
 }
 
 /** `toggle`: a Switch whose listener ignores changes that came from JS. */

@@ -207,6 +207,52 @@ const off = onNativeEvent('player', 'progress', (p) => console.log(p)); // Modul
 A module's `attach(to:)` gets a `ModuleHost`: `emit(event, payload)`, and the window (Apple) or
 activity (Android) to present native UI from.
 
+### Sign in with Apple
+
+On macOS and iOS (Apple requires it on iOS once another social sign-in is offered), the optional
+`SvelteAppleSignIn` product: the system's sign-in sheet, no SDK. The app needs the Sign in with Apple
+capability. Not available on Android (`appleSignInAvailable()` is false there).
+
+```swift
+import SvelteAppleSignIn
+host.runtime.register(AppleSignInModule())
+```
+
+```ts
+import { appleSignInAvailable, signInWithApple } from 'svelte-appkit/apple';
+const { idToken, user } = await signInWithApple(); // verify the token on your backend
+```
+
+Apple returns the user's name and email only the first time they sign in to the app.
+
+### Keep the screen awake
+
+Every host registers a built-in `screen` module, with a small wrapper, for a phone that hosts a session
+and must not lock:
+
+```ts
+import { keepScreenAwake } from 'svelte-appkit/device';
+await keepScreenAwake(true); // false lets it sleep again
+```
+
+iOS sets `isIdleTimerDisabled`, macOS holds a display-sleep power assertion, Android sets
+`FLAG_KEEP_SCREEN_ON`. It lasts while the app is in front: a foreground service for background hosting
+on Android is not provided.
+
+### Pick a file
+
+A built-in `files` module opens the system's document picker (`NSOpenPanel`, `UIDocumentPickerViewController`,
+`ACTION_OPEN_DOCUMENT`) and returns the file's bytes, for example to upload them to a presigned URL:
+
+```ts
+import { pickFile } from 'svelte-appkit/files';
+const file = await pickFile({ types: ['image/*', 'application/pdf'] }); // null if the user cancels
+if (file) await fetch(presignedUrl, { method: 'PUT', headers: { 'Content-Type': file.type }, body: file.bytes });
+```
+
+The file is read whole into memory (`maxBytes`, default 50 MB, else it rejects with `too-large`). On Android
+the activity forwards its result: `override fun onActivityResult(...) { host.onActivityResult(requestCode, resultCode, data) }`.
+
 ### Sign in with Google
 
 The first module, on every platform, with the same JS API:
@@ -362,11 +408,12 @@ App.svelte ──► renderer.ts ──batch of ops──► NativeTree.swift �
 | Element  | macOS / iOS view                 | Attributes / events                                                                                          |
 | -------- | ---------------- | ------------------------------------------------------------------------------------------------------------ |
 | `box`    | `NSStackView` / `UIStackView`    | `direction` (`column`\|`row`), `gap`, `padding`, `align` (`start`\|`center`\|`end`\|`fill`), `background`, `radius` |
-| `scroll` | `NSScrollView` / `UIScrollView` around a column | `gap`, `padding`, `align`, `background`, `radius`. Has no size of its own: give it `grow` or `height` |
+| `scroll` | `NSScrollView` / `UIScrollView` / `ScrollView` around a column (`direction="row"`: a row, scrolling horizontally) | `direction`, `stick` (`end`: starts at the end and follows growing content, for a chat log), `gap`, `padding`, `align`, `background`, `radius`. Has no size of its own: give it `grow` or `height` |
 | `text`   | `NSTextField` label / `UILabel`  | `size`, `weight`, `color` (`#hex`, `secondary`, `accent`, `label`); its text is all the text inside it      |
 | `button` | `NSButton` / `UIButton`          | `disabled`; `onclick`                                                                                        |
 | `input`  | `NSTextField` / `UITextField`    | `value`, `placeholder`, `type` (`password` hides the text; `email` gets the email keyboard on iOS/Android); `oninput` (`e.currentTarget.value`), `onsubmit` (Return) |
 | `slider` | `NSSlider` / `UISlider`          | `value`, `min` (0), `max` (100), `step` (values snap to it), `disabled`; `oninput` while dragging, `onchange` on release (`e.currentTarget.value`) |
+| `select` | `NSPopUpButton` / `UIButton` with a `UIMenu` / `Spinner` | `options` (array of strings), `value` (default: the first option), `disabled`; `onchange` (`e.currentTarget.value`) |
 | `toggle` | `NSSwitch` / `UISwitch`          | `checked`, `disabled`; `onchange` (`e.currentTarget.checked`). Put a `text` next to it as its label |
 | `img`    | layer-backed `NSView` / `UIImageView` | `src` (`data:`, `http(s)://`, `file://`), `alt`, `fit` (`contain`\|`cover`\|`fill`), `radius`; `onload` (`naturalWidth`/`naturalHeight` on `currentTarget`), `onerror` |
 | any      |                                  | `grow` (take the free space along the parent's axis), `width`, `height`                                      |
@@ -381,13 +428,19 @@ inside it, gives the list all the remaining height. Bare text inside a `box` bec
   Layout uses the attributes above.
 - Not allowed by Svelte with a custom renderer: `bind:` on elements (use `value` + `oninput`),
   transitions and animations, `{@html}`, `<svelte:window>`/`<svelte:head>`, and the legacy `on:` directive.
-- No hot reload, no horizontal scrolling, lists are not virtualized, no accessibility work yet.
-- `fetch` and `WebSocket` carry text only (UTF-8): no `Blob`, `ArrayBuffer`, `FormData` or binary
-  messages, and no `AbortController`. Enough for a JSON API and a chat socket. No cookies either:
+- No hot reload, lists are not virtualized, no accessibility work yet.
+- `URL` and `URLSearchParams` are provided where the engine has none (QuickJS), following the URL
+  standard for the common cases; no IDNA/punycode.
+- `fetch` takes string, `ArrayBuffer` and typed-array bodies and has `arrayBuffer()` and `bytes()` on the
+  response (binary data crosses the bridge as base64); `WebSocket` carries text only. No `Blob`, `FormData`
+  or binary socket messages. `fetch` takes an `AbortSignal`, but the request still runs to its end natively (its answer is dropped). Enough for a JSON API and a chat socket. No cookies either:
   responses' `Set-Cookie` is ignored on every platform, so send tokens yourself (`Authorization`). Plain `http://` and
   `ws://` need the app's permission: on iOS `NSAllowsLocalNetworking` (local addresses), on Android
   `res/xml/network_security_config.xml` (the demo allows every address, to join servers it finds
   on the network).
+- Bundled images: `import logo from './logo.png'` gives a `data:` URL (the Vite setup inlines every asset;
+  add `svelte-appkit/assets` to `types` in tsconfig.json for the typings), so `<img src={logo} />` needs no
+  network or file access. They grow the bundle by a third (base64), so keep them small.
 - Images are cached in memory by `src` (`SvelteNativeCore/ImageLoader.swift`), with no disk cache. Plain
   `http://` URLs are blocked by iOS's App Transport Security unless the app's Info.plist allows them.
 - iOS: multi-line labels sometimes wrap before the full width (UIKit sizes them in two passes).
@@ -401,10 +454,8 @@ inside it, gives the list all the remaining height. Bare text inside a `box` bec
 ## Possible next steps
 
 1. More styles: margins, shadows, per-side borders.
-2. Horizontal `scroll`, bundled image assets (today: data/http/file URLs), a `select` (`NSPopUpButton` / `UIMenu`).
-3. Binary bodies for `fetch` (`arrayBuffer()`, uploads) and `AbortController`.
-4. Hot reload: watch `js/dist/app.js`, then re-create the `JSContext` and root view.
-5. Windows: WinUI 3 in C#, with a JavaScript engine such as Jint or ClearScript.
+2. Hot reload: watch `js/dist/app.js`, then re-create the `JSContext` and root view.
+3. Windows: WinUI 3 in C#, with a JavaScript engine such as Jint or ClearScript.
 
 ## Related projects
 

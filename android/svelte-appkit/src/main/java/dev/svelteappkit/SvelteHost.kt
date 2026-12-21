@@ -37,8 +37,14 @@ class SvelteHost(private val activity: Activity, fitSystemWindows: Boolean = tru
         tree = AndroidTree(activity, root)
         runtime = JSRuntime(activity.applicationContext, tree)
         runtime.modules.activity = activity
+        runtime.register(ScreenModule()) // svelte-appkit/device
+        runtime.register(FilesModule()) // svelte-appkit/files
         tree.onEvent = { id, type, payload -> runtime.dispatch(id, type, payload) }
     }
+
+    /** Forward the activity's `onActivityResult` here: the files module's picker answers through it. True if it was one of ours. */
+    fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?): Boolean =
+        runtime.modules.onActivityResult(requestCode, resultCode, data)
 
     /** Makes a native module callable from JS (svelte-appkit/modules). Before or after [load]. */
     fun register(module: NativeModule) = runtime.register(module)

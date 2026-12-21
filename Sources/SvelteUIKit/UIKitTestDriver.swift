@@ -100,6 +100,12 @@ final class UIKitTestDriver: SelfTestDriver {
 		return true
 	}
 
+	func pick(_ option: String) -> Bool {
+		guard let select = controls(NodeSelect.self).first, select.options.contains(option) else { return false }
+		select.choose(option)
+		return true
+	}
+
 	func setAppearance(_ name: String) -> Bool {
 		window.overrideUserInterfaceStyle = name == "dark" ? .dark : name == "light" ? .light : .unspecified
 		return true

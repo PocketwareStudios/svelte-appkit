@@ -5,7 +5,7 @@
 // through one synchronous call, `__native.test(command, arg)`, which each platform implements with
 // its own driver (AppKitTestDriver, UIKitTestDriver, SelfTest.kt):
 //
-//   click(title) type(text) submit() flipToggle() scrollToEnd() slide(value) release()  → boolean
+//   click(title) type(text) submit() flipToggle() scrollToEnd() slide(value) release() pick(option)  → boolean
 //   focus(placeholder) → boolean: type/submit/inputValue act on that input ('' = the first one)
 //   inputValue() → string | null      tree() → the native view tree as text (`<kind> [x,y w×h] ...`)
 //   visible(text) → is a label containing text entirely on screen, not clipped by a scroll view?
@@ -26,7 +26,7 @@ import { cancelGoogleSignIn, googleSignInAvailable, signInWithGoogle } from 'sve
 
 type Command =
 	| 'click' | 'focus' | 'type' | 'submit' | 'inputValue' | 'tree' | 'snapshot' | 'visible' | 'scrollMetrics'
-	| 'scrollToEnd' | 'flipToggle' | 'slide' | 'release' | 'finish';
+	| 'scrollToEnd' | 'flipToggle' | 'slide' | 'release' | 'pick' | 'finish';
 
 declare global {
 	var __runSelfTest: (options?: { server?: string; platform?: 'apple' | 'android' }) => void;
@@ -132,6 +132,18 @@ const steps: [name: string, action: () => Promise<void> | void, check: (step: Ch
 		await act('focus', '', 'no input');
 	}, (c) => {
 		c.expect('"•••••" password'); c.expect('"5 digits"'); c.absent('13579');
+	}],
+	// The native pop-up shows the first option; picking one reaches Svelte (onchange) and back.
+	['13-select-picked', async () => {
+		await act('pick', 'Oldest', 'no select with an "Oldest" option');
+	}, (c) => {
+		c.expect('<select>'); c.expect('"Oldest"'); c.expect('"Sorted: Oldest"');
+	}],
+	// A `scroll stick="end"` log: the newest line is on screen, the first has scrolled out.
+	['14-log-follows-end', async () => { for (let i = 0; i < 10; i++) await click('Log line'); }, (c) => {
+		c.expect('"Line 10"');
+		c.ok(test('visible', 'Line 10'), 'newest log line not visible');
+		c.ok(!test('visible', 'Line 2'), 'log did not scroll to its end (Line 2 still visible)');
 	}]
 ];
 
@@ -183,6 +195,11 @@ async function networkStep(server: string | undefined) {
 	localStorage.removeItem('selftest');
 	check(localStorage.getItem('selftest') === null, 'localStorage removes a value');
 
+	const link = new URL('../x?a=b c&d=é#h', 'https://u:p@E.com:8080/p/q');
+	check(link.href === 'https://u:p@e.com:8080/x?a=b%20c&d=%C3%A9#h', `URL resolves a relative link (${link.href})`);
+	link.searchParams.set('a', 'x y');
+	check(link.search === '?a=x+y&d=%C3%A9' && link.searchParams.get('d') === 'é', `URLSearchParams edits the URL (${link.search})`);
+
 	if (!server) {
 		check(false, 'no test server: the host passes none (see tools/test-server.mjs)');
 		return lines;
@@ -203,8 +220,35 @@ async function networkStep(server: string | undefined) {
 	check(echoed.method === 'POST' && echoed.body === sent, `POST body, UTF-8 (${echoed.body})`);
 	check(echoed.contentType === 'application/json' && echoed.auth === 'Bearer t0k', 'request headers');
 
+	// Binary bodies cross the string bridge as base64 when they aren't valid UTF-8.
+	const bytes = new Uint8Array(await (await fetch(`${server}/bytes`)).arrayBuffer());
+	check(bytes.length === 256 && bytes.every((b, i) => b === i), `binary response body (${bytes.length} bytes)`);
+	const sentBytes = Uint8Array.from([0, 255, 254, 128, 65, 0xc3, 0x28, 10]);
+	const echoedBytes = new Uint8Array(
+		await (await fetch(`${server}/echo-bytes`, { method: 'POST', body: sentBytes })).arrayBuffer()
+	);
+	check(echoedBytes.join(',') === sentBytes.join(','), `binary request body round trip (${echoedBytes.join(',')})`);
+	const textBytes = await (await fetch(`${server}/hello`)).bytes();
+	check(textBytes.length === 17, `arrayBuffer/bytes of a text response (${textBytes.length} bytes)`);
+
 	const missing = await fetch(`${server}/status/404`);
 	check(!missing.ok && missing.status === 404, `404 resolves with ok false (${missing.status})`);
+
+	const controller = new AbortController();
+	const aborted = fetch(`${server}/hello`, { signal: controller.signal });
+	controller.abort();
+	try {
+		await aborted;
+		check(false, 'an aborted fetch should reject');
+	} catch (error) {
+		check((error as Error).name === 'AbortError', `an aborted fetch rejects with an AbortError (${(error as Error).name})`);
+	}
+	try {
+		await fetch(`${server}/hello`, { signal: AbortSignal.abort() });
+		check(false, 'a fetch with an aborted signal should reject');
+	} catch (error) {
+		check((error as Error).name === 'AbortError', 'an already aborted signal rejects at once');
+	}
 
 	try {
 		await fetch('http://127.0.0.1:1/');
@@ -462,6 +506,11 @@ async function modulesStep(server: string | undefined, platform: string | undefi
 		ok(success, `modules: ${message}`);
 		lines.push(`${success ? 'ok  ' : 'FAIL'} ${message}`);
 	};
+	check(hasNativeModule('screen'), 'the host lists the built-in screen module');
+	check((await failure(callNative('screen', 'missing'))) === 'unknown-method', 'the screen module rejects an unknown method');
+	await callNative('screen', 'keepAwake', true);
+	await callNative('screen', 'keepAwake', false);
+	check(true, 'screen keepAwake on and off');
 	check(hasNativeModule('selftest'), 'the host lists the selftest module');
 	const value = { text: 'héllo', n: 4.5, list: [1, null, true], nested: { ok: 'yes' } };
 	const echoed = await callNative('selftest', 'echo', value);

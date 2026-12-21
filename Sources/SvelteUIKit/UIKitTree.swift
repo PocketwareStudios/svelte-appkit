@@ -5,7 +5,10 @@ import UIKit
 /// The iOS view layer: one UIKit view per node id (see SvelteNativeCore/NativeOps.swift).
 ///
 /// - `root` (id 0) and `box`: UIStackView — direction, gap, padding, align, background, radius
-/// - `scroll`: UIScrollView around a column stack — gap, padding, align (needs grow or height)
+/// - `scroll`: UIScrollView around a column stack — direction (`row`: scrolls horizontally), gap, padding,
+///   align (needs grow or height)
+/// - `select`: NodeSelect (a UIButton showing a UIMenu) — options (JSON array of strings), value, disabled;
+///   fires `change` (`value`)
 /// - `text` / `label`: UILabel (wrapping) — size, weight, color
 /// - `button`: UIButton (gray configuration) — disabled; fires `click`
 /// - `input`: UITextField — value, placeholder, type (`password`, `email`); fires `input` and
@@ -74,6 +77,10 @@ final class UIKitTree: NativeTree {
 				onEvent?(id, "change", ["value": Double(slider.value)])
 			}, for: [.touchUpInside, .touchUpOutside, .touchCancel])
 			view = slider
+		case "select":
+			let select = NodeSelect()
+			select.onChange = { [unowned self] value in onEvent?(id, "change", ["value": value]) }
+			view = select
 		case "toggle":
 			let toggle = UISwitch()
 			toggle.addAction(UIAction { [unowned self, unowned toggle] _ in
@@ -230,9 +237,11 @@ final class UIKitTree: NativeTree {
 			switch name {
 			case "direction":
 				stack.axis = value.string == "row" ? .horizontal : .vertical
+				(view as? ScrollBox)?.setHorizontal(value.string == "row")
 				applyAlignment(id, stack)
 				applyGrow(stack)
 			case "gap": stack.spacing = value.number ?? 0
+			case "stick": (view as? ScrollBox)?.stickToEnd = value.string == "end"
 			case "padding":
 				let p = Self.insets(value)
 				stack.isLayoutMarginsRelativeArrangement = true
@@ -259,6 +268,17 @@ final class UIKitTree: NativeTree {
 			default: break
 			}
 			slider.value = Float(slider.wanted) // re-clamped to the (possibly new) range
+		case let select as NodeSelect:
+			switch name {
+			case "options":
+				let data = value.string?.data(using: .utf8)
+				let array = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [Any] } ?? []
+				select.options = array.map { "\($0)" }
+			case "value": select.wanted = value.string
+			case "disabled": select.isEnabled = !value.isOn
+			default: break
+			}
+			select.sync()
 		case let toggle as UISwitch:
 			switch name {
 			case "checked": toggle.setOn(value.isOn, animated: toggle.window != nil)
@@ -439,6 +459,7 @@ final class UIKitTree: NativeTree {
 		case let slider as UISlider: line += " value \(formatSliderValue(Double(slider.value)))"
 		case let toggle as UISwitch: line += toggle.isOn ? " checked" : " unchecked"
 		case let box as ImageBox: line += " \(box.state)"
+		case let select as NodeSelect: line += " \"\(select.selectedOption ?? "")\""
 		case let button as NodeButton: line += " \"\(button.label)\""
 		case let field as UITextField where field.isSecureTextEntry:
 			line += " \"\(String(repeating: "•", count: field.text?.count ?? 0))\" password"
@@ -507,10 +528,62 @@ final class ImageBox: UIImageView, PaintedView {
 	}
 }
 
-/// `scroll`: a vertical UIScrollView whose content is a column stack as wide as the scroll view.
+/// `select`: a button that shows the selected option and opens a menu of the options (the menu
+/// updates the title itself, `changesSelectionAsPrimaryAction`).
+final class NodeSelect: UIButton {
+	var options: [String] = []
+	var wanted: String?
+	var onChange: ((String) -> Void)?
+	private(set) var selectedOption: String?
+
+	init() {
+		super.init(frame: .zero)
+		configuration = .gray()
+		showsMenuAsPrimaryAction = true
+		changesSelectionAsPrimaryAction = true
+	}
+
+	required init?(coder: NSCoder) { fatalError("not used") }
+
+	/// Rebuilds the menu with `wanted` checked (the first option when it isn't one).
+	func sync() {
+		let current = wanted.flatMap { options.contains($0) ? $0 : nil } ?? options.first
+		selectedOption = current
+		menu = UIMenu(children: options.map { title in
+			UIAction(title: title, state: title == current ? .on : .off) { [weak self] _ in self?.choose(title) }
+		})
+	}
+
+	/// What picking an option in the menu does.
+	func choose(_ title: String) {
+		wanted = title
+		selectedOption = title
+		onChange?(title)
+	}
+}
+
+/// `scroll`: a UIScrollView whose content is a stack as wide as the scroll view (vertical scroll) or,
+/// with `direction="row"`, as tall as it (horizontal scroll).
 final class ScrollBox: UIScrollView, PaintedView {
 	let paint = Paint()
 	let column = BoxView()
+	/// Ties the content to the scroll view across the scrolling axis.
+	private var extent: NSLayoutConstraint!
+	/// `stick="end"`: start at the end of the content and stay there as it grows, unless the user
+	/// scrolled away from the end (vertical scrolls only).
+	var stickToEnd = false { didSet { if stickToEnd { setNeedsLayout() } } }
+	private var lastLength: CGFloat = 0
+
+	override func layoutSubviews() {
+		super.layoutSubviews()
+		let length = contentSize.height
+		defer { lastLength = length }
+		guard stickToEnd, length != lastLength, bounds.height > 0, !column.isHidden else { return }
+		let wasAtEnd = lastLength == 0 || contentOffset.y + bounds.height - adjustedContentInset.bottom >= lastLength - 1
+		if wasAtEnd {
+			setContentOffset(CGPoint(x: contentOffset.x, y: max(-adjustedContentInset.top, length - bounds.height + adjustedContentInset.bottom)), animated: false)
+		}
+	}
 
 	init() {
 		super.init(frame: .zero)
@@ -518,13 +591,24 @@ final class ScrollBox: UIScrollView, PaintedView {
 		repaintOnThemeChange()
 		column.translatesAutoresizingMaskIntoConstraints = false
 		addSubview(column)
+		extent = column.widthAnchor.constraint(equalTo: frameLayoutGuide.widthAnchor)
 		NSLayoutConstraint.activate([
 			column.topAnchor.constraint(equalTo: contentLayoutGuide.topAnchor),
 			column.bottomAnchor.constraint(equalTo: contentLayoutGuide.bottomAnchor),
 			column.leadingAnchor.constraint(equalTo: contentLayoutGuide.leadingAnchor),
 			column.trailingAnchor.constraint(equalTo: contentLayoutGuide.trailingAnchor),
-			column.widthAnchor.constraint(equalTo: frameLayoutGuide.widthAnchor)
+			extent
 		])
+	}
+
+	func setHorizontal(_ horizontal: Bool) {
+		extent.isActive = false
+		extent = horizontal
+			? column.heightAnchor.constraint(equalTo: frameLayoutGuide.heightAnchor)
+			: column.widthAnchor.constraint(equalTo: frameLayoutGuide.widthAnchor)
+		extent.isActive = true
+		alwaysBounceVertical = !horizontal
+		alwaysBounceHorizontal = horizontal
 	}
 
 	required init?(coder: NSCoder) { fatalError("not used") }

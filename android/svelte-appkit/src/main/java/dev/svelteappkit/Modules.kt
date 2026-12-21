@@ -1,6 +1,8 @@
 package dev.svelteappkit
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import org.json.JSONArray
@@ -49,6 +51,13 @@ class ModuleHost internal constructor(private val registry: ModuleRegistry, val 
 
     /** The activity the app runs in, to start intents or show dialogs from. */
     val activity: Activity? get() = registry.activity
+
+    /**
+     * Starts [intent] and calls [onResult] with the result code and data when the activity answers
+     * (the app forwards `onActivityResult` to [SvelteHost.onActivityResult]). False if it can't start.
+     */
+    fun startActivityForResult(intent: Intent, onResult: (resultCode: Int, data: Intent?) -> Unit): Boolean =
+        registry.startActivityForResult(intent, onResult)
 }
 
 /**
@@ -60,6 +69,29 @@ internal class ModuleRegistry(private val evaluate: (String) -> Unit) {
     private val handler = Handler(Looper.getMainLooper())
     private val modules = mutableMapOf<String, NativeModule>()
     var activity: Activity? = null
+    private val resultHandlers = mutableMapOf<Int, (Int, Intent?) -> Unit>()
+    private var nextRequestCode = 0x5A00
+
+    fun startActivityForResult(intent: Intent, onResult: (Int, Intent?) -> Unit): Boolean {
+        val activity = activity ?: return false
+        val code = nextRequestCode++.also { if (nextRequestCode > 0x5AFF) nextRequestCode = 0x5A00 }
+        resultHandlers[code] = onResult
+        return try {
+            @Suppress("DEPRECATION")
+            activity.startActivityForResult(intent, code)
+            true
+        } catch (e: ActivityNotFoundException) {
+            resultHandlers.remove(code)
+            false
+        }
+    }
+
+    /** True if the result was for a module. */
+    fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
+        val handler = resultHandlers.remove(requestCode) ?: return false
+        handler(resultCode, data)
+        return true
+    }
 
     fun add(module: NativeModule) {
         modules[module.name] = module

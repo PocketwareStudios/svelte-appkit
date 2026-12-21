@@ -61,7 +61,7 @@ class JSRuntime(appContext: Context, private val tree: AndroidTree) {
         // js/src/web.ts: numbers arrive as Integer or Double, hence the `Number` casts.
         fun Array<Any?>.str(i: Int) = getOrNull(i)?.toString() ?: ""
         fun Array<Any?>.int(i: Int) = (getOrNull(i) as? Number)?.toInt() ?: 0
-        global.setProperty("__nativeHttp", JSCallFunction { a -> web.http(a.int(0), a.str(1), a.str(2), a.str(3), a.str(4)); null })
+        global.setProperty("__nativeHttp", JSCallFunction { a -> web.http(a.int(0), a.str(1), a.str(2), a.str(3), a.str(4), a.str(5)); null })
         global.setProperty("__nativeWsOpen", JSCallFunction { a -> web.wsOpen(a.int(0), a.str(1), a.str(2)); null })
         global.setProperty("__nativeWsSend", JSCallFunction { a -> web.wsSend(a.int(0), a.str(1)); null })
         global.setProperty("__nativeWsClose", JSCallFunction { a -> web.wsClose(a.int(0), a.int(1), a.str(2)); null })

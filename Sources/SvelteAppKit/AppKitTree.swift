@@ -7,7 +7,8 @@ import SvelteNativeCore
 /// Elements:
 /// - `root`: the window's content (id 0), a vertical stack
 /// - `box`: NSStackView — direction, gap, padding, align, grow, width, height, background, radius
-/// - `scroll`: NSScrollView around a column stack — gap, padding, align (needs grow or height)
+/// - `scroll`: NSScrollView around a column stack — direction (`row`: scrolls horizontally), gap, padding,
+///   align (needs grow or height)
 /// - `text`: label — size, weight, color, grow
 /// - `button`: NSButton — disabled, grow; fires `click`
 /// - `input`: NSTextField — value, placeholder, type (`password`: a secure cell), grow, width; fires
@@ -15,6 +16,7 @@ import SvelteNativeCore
 /// - `slider`: NSSlider — value, min, max, step, disabled; fires `input` (dragging) and `change` (released)
 /// - `toggle`: NSSwitch — checked, disabled; fires `change` (`checked`)
 /// - `img`: ImageBox (layer-backed) — src, alt, fit, radius, width, height; fires `load` and `error`
+/// - `select`: NodeSelect (NSPopUpButton) — options (JSON array of strings), value, disabled; fires `change` (`value`)
 /// - `label`: bare text inside a box
 ///
 /// With a styling engine, `class` adds the attributes of NativeStyle (packages/svelte-appkit/src/style.d.ts):
@@ -31,6 +33,9 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 	private var mainAlign: [Int: String] = [:]
 	/// The constraint making a child fill its stack's cross axis, by child id.
 	private var fillConstraints: [Int: NSLayoutConstraint] = [:]
+	/// A scroll's constraint tying its document to the clip view across the scrolling axis (the width
+	/// of a vertical scroll, the height of a horizontal one).
+	private var scrollExtents: [Int: NSLayoutConstraint] = [:]
 	private var ids: [ObjectIdentifier: Int] = [:]
 	/// Set by main.swift once the JS runtime exists (events go back through it).
 	var onEvent: ((Int, String, [String: Any]) -> Void)?
@@ -53,7 +58,7 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		let view: NSView
 		switch kind {
 		case "scroll":
-			let scroll = NodeScrollView()
+			let scroll = NodeScroll()
 			scroll.drawsBackground = false
 			scroll.hasVerticalScroller = true
 			scroll.autohidesScrollers = true
@@ -63,12 +68,15 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 			column.translatesAutoresizingMaskIntoConstraints = false
 			scroll.documentView = column
 			let clip = scroll.contentView
+			let extent = column.widthAnchor.constraint(equalTo: clip.widthAnchor)
+			scrollExtents[id] = extent
 			NSLayoutConstraint.activate([
 				column.topAnchor.constraint(equalTo: clip.topAnchor),
 				column.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
-				column.widthAnchor.constraint(equalTo: clip.widthAnchor)
+				extent
 			])
 			ids[ObjectIdentifier(column)] = id // so its children find their parent's id
+			scroll.track(column)
 			view = scroll
 		case "box":
 			let stack = BoxView()
@@ -98,6 +106,12 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 				onEvent?(id, "change", ["value": slider.doubleValue])
 			}
 			view = slider
+		case "select":
+			let select = NodeSelect()
+			select.nodeId = id
+			select.target = self
+			select.action = #selector(selectChanged(_:))
+			view = select
 		case "toggle":
 			let toggle = NodeSwitch()
 			toggle.nodeId = id
@@ -130,6 +144,7 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		crossAlign[id] = nil
 		mainAlign[id] = nil
 		fillConstraints[id] = nil
+		scrollExtents[id] = nil
 		grows.remove(id)
 		sizeConstraints[id] = nil
 	}
@@ -153,18 +168,19 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 			for view in wanted { stack.addArrangedSubview(view) }
 		}
 		// `grow`: lowest hugging along the stack's axis, so the element takes the free space. The
-		// stack then has to fill (gravity areas would keep every child at its natural size).
+		// stack then has to fill (gravity areas would keep every child at its natural size). Its
+		// siblings then hug harder than the default (250): what a growing child holds can pull at
+		// 250 too (a scroll's labels, stretched to its width), and the free space went to a sibling.
 		let axis: NSLayoutConstraint.Orientation = stack.orientation == .horizontal ? .horizontal : .vertical
-		var anyGrows = false
+		let anyGrows = ids.contains { grows.contains($0) }
 		for childId in ids {
 			guard let view = views[childId] else { continue }
 			let grows = grows.contains(childId)
-			anyGrows = anyGrows || grows
-			let priority: NSLayoutConstraint.Priority = grows ? .init(1) : .init(250)
+			let priority: NSLayoutConstraint.Priority = grows ? .init(1) : anyGrows ? .init(300) : .init(250)
 			view.setContentHuggingPriority(priority, for: axis)
 			// A nested stack hugs its content by its own priority, not by content hugging: without
 			// this, `grow` on a box does nothing, and a box that doesn't grow can still stretch.
-			(view as? NSStackView)?.setHuggingPriority(grows ? priority : .init(260), for: axis)
+			(view as? NSStackView)?.setHuggingPriority(grows ? priority : anyGrows ? .init(300) : .init(260), for: axis)
 		}
 		let justify = mainAlign[id]
 		stack.distribution = anyGrows ? .fill : justify == "between" ? .equalSpacing : .gravityAreas
@@ -233,8 +249,10 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 			switch name {
 			case "direction":
 				stack.orientation = string == "row" ? .horizontal : .vertical
+				if let scroll = view as? NSScrollView { setScrollAxis(id, scroll, horizontal: string == "row") }
 				layoutCrossAxis(id)
 			case "gap": stack.spacing = number ?? 0
+			case "stick": (view as? NodeScroll)?.stickToEnd = string == "end"
 			case "padding":
 				stack.edgeInsets = Self.insets(value)
 				layoutCrossAxis(id)
@@ -266,6 +284,14 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 			case "disabled": toggle.isEnabled = !value.isOn
 			default: break
 			}
+		case let select as NodeSelect:
+			switch name {
+			case "options": select.options = Self.stringArray(string)
+			case "value": select.wanted = string
+			case "disabled": select.isEnabled = !value.isOn
+			default: break
+			}
+			select.sync()
 		case let box as ImageBox:
 			switch name {
 			case "src": loadImage(id, box, value.string)
@@ -312,6 +338,21 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 			}
 		default: break
 		}
+	}
+
+	/// A scroll scrolls along its stack's axis: `direction="row"` makes it a horizontal scroll, whose
+	/// document is as tall as the clip view and as wide as its content.
+	private func setScrollAxis(_ id: Int, _ scroll: NSScrollView, horizontal: Bool) {
+		guard let column = scroll.documentView else { return }
+		let clip = scroll.contentView
+		scrollExtents[id]?.isActive = false
+		let extent = horizontal
+			? column.heightAnchor.constraint(equalTo: clip.heightAnchor)
+			: column.widthAnchor.constraint(equalTo: clip.widthAnchor)
+		extent.isActive = true
+		scrollExtents[id] = extent
+		scroll.hasVerticalScroller = !horizontal
+		scroll.hasHorizontalScroller = horizontal
 	}
 
 	/// Loads `src` into the image box, then fires `load` (with the natural size, in pixels) or `error`.
@@ -368,6 +409,19 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		guard value != sender.lastSent else { return }
 		sender.lastSent = value
 		onEvent?(sender.nodeId, "input", ["value": value])
+	}
+
+	@objc private func selectChanged(_ sender: NodeSelect) {
+		guard let title = sender.titleOfSelectedItem else { return }
+		sender.wanted = title
+		onEvent?(sender.nodeId, "change", ["value": title])
+	}
+
+	/// A JSON array of strings (how the renderer sends a select's `options`).
+	static func stringArray(_ json: String?) -> [String] {
+		guard let data = json?.data(using: .utf8),
+			  let array = try? JSONSerialization.jsonObject(with: data) as? [Any] else { return [] }
+		return array.map { "\($0)" }
 	}
 
 	@objc private func toggleChanged(_ sender: NodeSwitch) {
@@ -497,6 +551,7 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		var line = String(repeating: "  ", count: depth) + "<\(kind)> [\(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))×\(Int(f.height))]"
 		switch view {
 		case let slider as NSSlider: line += " value \(formatSliderValue(slider.doubleValue))"
+		case let select as NodeSelect: line += " \"\(select.titleOfSelectedItem ?? "")\""
 		case let toggle as NSSwitch: line += toggle.state == .on ? " checked" : " unchecked"
 		case let box as ImageBox: line += " \(box.state)"
 		case let button as NSButton: line += " \"\(button.title)\""
@@ -590,6 +645,74 @@ final class NodeSlider: NSSlider {
 	override func keyDown(with event: NSEvent) {
 		super.keyDown(with: event)
 		onRelease?()
+	}
+}
+
+/// `scroll`: an NSScrollView that, with `stick="end"`, starts at the end of its content and stays
+/// there as the content grows, unless the user scrolled away from the end (a chat log).
+final class NodeScroll: NSScrollView, PaintedView {
+	let paint = Paint()
+	var stickToEnd = false { didSet { if stickToEnd { scrollToEnd() } } }
+	private var lastLength: CGFloat = 0
+	private var observer: NSObjectProtocol?
+
+	/// A natural size of zero, so `grow` (which lowers hugging) can stretch it like any other view; with
+	/// none, a row stretched the button next to a growing scroll instead.
+	override var intrinsicContentSize: NSSize { .zero }
+
+	func track(_ document: NSView) {
+		document.postsFrameChangedNotifications = true
+		observer = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: document, queue: .main) { [weak self] _ in
+			self?.contentChanged()
+		}
+	}
+
+	deinit { observer.map(NotificationCenter.default.removeObserver) }
+
+	override func layout() {
+		super.layout()
+		repaint()
+	}
+
+	override func viewDidChangeEffectiveAppearance() {
+		super.viewDidChangeEffectiveAppearance()
+		repaint()
+	}
+
+	private func contentChanged() {
+		guard let document = documentView else { return }
+		let length = document.frame.height
+		defer { lastLength = length }
+		guard stickToEnd, length != lastLength else { return }
+		// At the end before the change (or never scrolled yet): follow the content.
+		if lastLength == 0 || contentView.bounds.maxY >= lastLength - 1 { scrollToEnd() }
+	}
+
+	func scrollToEnd() {
+		guard let document = documentView else { return }
+		contentView.scroll(to: NSPoint(x: contentView.bounds.minX, y: max(0, document.frame.height - contentView.bounds.height)))
+		reflectScrolledClipView(contentView)
+	}
+}
+
+/// `select`: a pop-up button over the options; `wanted` is the value JS asked for (or the user picked).
+final class NodeSelect: NSPopUpButton {
+	var nodeId = 0
+	var options: [String] = []
+	var wanted: String?
+
+	init() {
+		super.init(frame: .zero, pullsDown: false)
+	}
+
+	required init?(coder: NSCoder) { fatalError("not used") }
+
+	/// Rebuilds the menu and selects `wanted` (the first option when it isn't one).
+	func sync() {
+		removeAllItems()
+		addItems(withTitles: options)
+		if let wanted, options.contains(wanted) { selectItem(withTitle: wanted) }
+		else if !options.isEmpty { selectItem(at: 0) }
 	}
 }
 

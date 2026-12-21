@@ -24,6 +24,12 @@
 		"./discovery": "./src/discovery.ts",
 		"./modules": "./src/modules.ts",
 		"./google": "./src/google.ts",
+		"./apple": "./src/apple.ts",
+		"./device": "./src/device.ts",
+		"./files": "./src/files.ts",
+		"./assets": {
+			"types": "./assets.d.ts"
+		},
 		"./style": {
 			"types": "./src/style.d.ts"
 		},
@@ -43,7 +49,8 @@
 		"src",
 		"skeleton",
 		"vite.js",
-		"vite.d.ts"
+		"vite.d.ts",
+		"assets.d.ts"
 	],
 	"scripts": {
 		"test": "node --test test/*.test.js"

@@ -74,20 +74,6 @@ final class BoxView: NSStackView, PaintedView {
 	}
 }
 
-final class NodeScrollView: NSScrollView, PaintedView {
-	let paint = Paint()
-
-	override func layout() {
-		super.layout()
-		repaint()
-	}
-
-	override func viewDidChangeEffectiveAppearance() {
-		super.viewDidChangeEffectiveAppearance()
-		repaint()
-	}
-}
-
 /// `button`: the system's push button, or (`styled`) its title on the painted background.
 final class NodeButton: NSButton, PaintedView {
 	let paint = Paint()

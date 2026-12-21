@@ -10,7 +10,7 @@
  * - containers: `root` (the window), `box` (a stack: direction, gap, padding, align, ...),
  *   `scroll` (a column inside a native scroll view)
  * - labels: `text`, `button` — their text is all the text nodes inside them, joined
- * - leaves: `input`, `img`, `toggle`, `slider`
+ * - leaves: `input`, `img`, `toggle`, `slider`, `select` (its `options` array crosses as a JSON string)
  * Bare text inside a container becomes a native `label`.
  */
 /// <reference path="./style-module.d.ts" />
@@ -62,7 +62,7 @@ export class RNode {
 
 const CONTAINERS = new Set(['root', 'box', 'scroll']);
 const LABELS = new Set(['text', 'button']);
-const LEAVES = new Set(['input', 'img', 'toggle', 'slider']);
+const LEAVES = new Set(['input', 'img', 'toggle', 'slider', 'select']);
 const warned = new Set<string>();
 
 /** The native kind of an element: unknown tags become boxes (warned once). */
@@ -118,6 +118,8 @@ function touch(parent: RNode | null) {
 	schedule();
 }
 
+/** Attribute values cross as scalars: an array (a select's `options`) becomes a JSON string. */
+const wire = (value: unknown) => (Array.isArray(value) ? JSON.stringify(value) : value);
 // ── Styles ───────────────────────────────────────────────────────────────
 
 const INHERITED = ['color', 'size', 'weight', 'textAlign'] as const;
@@ -185,7 +187,7 @@ function ensureNative(node: RNode) {
 		sendStyle(node);
 		return;
 	}
-	for (const [name, value] of node.attrs) push(['attr', node.id, name, value]);
+	for (const [name, value] of node.attrs) push(['attr', node.id, name, wire(value)]);
 	if (styleEngine) {
 		node.sentStyle = styleAttributes(node);
 		for (const [key, value] of Object.entries(node.sentStyle)) push(['attr', node.id, key, value]);
@@ -289,7 +291,7 @@ const renderer = createRenderer({
 	hasAttribute: (el: RNode, name: string) => el.attrs.has(name),
 	setAttribute(el: RNode, name: string, value: unknown) {
 		el.attrs.set(name, value);
-		if (el.native && name !== 'class') push(['attr', el.id, name, value]);
+		if (el.native && name !== 'class') push(['attr', el.id, name, wire(value)]);
 		attributeChanged(el, name);
 	},
 	removeAttribute(el: RNode, name: string) {

@@ -54,7 +54,10 @@ final class AppKitTestDriver: SelfTestDriver {
 		guard let content = window.contentView else { return false }
 		return controls(NSTextField.self).contains { label in
 			guard !label.isEditable, label.stringValue.contains(text), !label.isHiddenOrHasHiddenAncestor else { return false }
-			let rect = label.convert(label.bounds, to: nil).insetBy(dx: 1, dy: 1)
+			// The alignment rect: a label's frame reaches 2 pt past its text on each side, past a
+			// scroll's edge when it fills the scroll.
+			guard let parent = label.superview else { return false }
+			let rect = parent.convert(label.alignmentRect(forFrame: label.frame), to: nil).insetBy(dx: 1, dy: 1)
 			guard content.convert(content.bounds, to: nil).contains(rect) else { return false }
 			// Clipped by a scroll view on the way up?
 			var ancestor = label.superview
@@ -96,6 +99,12 @@ final class AppKitTestDriver: SelfTestDriver {
 		}
 		if release { slider.onRelease?() } // what mouseDown does once the drag ends
 		return true
+	}
+
+	func pick(_ option: String) -> Bool {
+		guard let select = controls(NodeSelect.self).first, select.item(withTitle: option) != nil else { return false }
+		select.selectItem(withTitle: option)
+		return select.sendAction(select.action, to: select.target)
 	}
 
 	func setAppearance(_ name: String) -> Bool {

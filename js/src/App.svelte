@@ -11,6 +11,8 @@
 	let textSize = $state(15);
 	let savedSize = $state(15); // set on release (onchange), unlike textSize (oninput)
 	let lockCode = $state('2468');
+	let sortOrder = $state('Newest');
+	let logLines = $state<string[]>([]);
 
 	$effect(() => {
 		const timer = setInterval(() => seconds++, 1000);
@@ -99,6 +101,11 @@
 		/>
 	</box>
 
+	<box direction="row" gap={8} align="center">
+		<text>Sorted: {sortOrder}</text>
+		<select options={['Newest', 'Oldest']} value={sortOrder} onchange={(e) => (sortOrder = e.currentTarget.value)} />
+	</box>
+
 	<!-- The list scrolls; the footer below stays on screen. -->
 	<scroll gap={6} grow>
 		{#each todos as todo (todo.id)}
@@ -110,6 +117,16 @@
 			<text color="secondary">Nothing to do.</text>
 		{/each}
 	</scroll>
+
+	<!-- stick="end": a log that follows its newest line. -->
+	<box direction="row" gap={8} align="center">
+		<button onclick={() => logLines.push(`Line ${logLines.length + 1}`)}>Log line</button>
+		<scroll stick="end" height={48} grow>
+			{#each logLines as line (line)}
+				<text size={12}>{line}</text>
+			{/each}
+		</scroll>
+	</box>
 
 	<text color="secondary" size={11}>{todos.length} to-do(s) · running for {seconds}s · {logoInfo}</text>
 </box>
