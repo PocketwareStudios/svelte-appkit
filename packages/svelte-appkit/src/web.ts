@@ -4,15 +4,22 @@
 // SharedPreferences).
 //
 // Host → JS, called when something arrives:
-//   __httpDone(id, status, headersJSON, body, error)    error is '' on success
+//   __httpDone(id, status, headersJSON, body, error, encoding)   error is '' on success; encoding '' or 'base64'
 //   __wsEvent(id, type, data, code)                     type: open | message | error | close
 //
-// Limits: text bodies only (UTF-8; no Blob, ArrayBuffer or FormData), no binary WebSocket messages.
+// Binary bodies: a request body may be an ArrayBuffer or a typed array, and a response has
+// `arrayBuffer()` and `bytes()`. Only strings cross the bridge, so the host sends a body that isn't
+// valid UTF-8 as base64 (`encoding` 'base64'), and takes a base64 request body the same way.
+//
+// Limits: no Blob or FormData, no binary WebSocket messages.
 // `fetch` takes an AbortSignal: aborting rejects the promise at once, but the host's request still
 // runs to its end (its answer is dropped). Enough for a JSON API and a chat socket.
 
+import { base64Decode, base64Encode, utf8Decode, utf8Encode } from './bytes';
+
 export interface HostWeb {
-	http(id: number, method: string, url: string, headers: string, body: string): void;
+	/** `bodyEncoding`: '' (the body is the UTF-8 text) or 'base64'. */
+	http(id: number, method: string, url: string, headers: string, body: string, bodyEncoding: string): void;
 	wsOpen(id: number, url: string, protocols: string): void;
 	wsSend(id: number, data: string): void;
 	wsClose(id: number, code: number, reason: string): void;
@@ -21,7 +28,7 @@ export interface HostWeb {
 }
 
 declare global {
-	var __httpDone: (id: number, status: number, headers: string, body: string, error: string) => void;
+	var __httpDone: (id: number, status: number, headers: string, body: string, error: string, encoding?: string) => void;
 	var __wsEvent: (id: number, type: string, data: string, code: number) => void;
 }
 
@@ -87,15 +94,18 @@ class NativeResponse {
 	readonly ok: boolean;
 	readonly redirected = false;
 	readonly type = 'basic';
-	#body: string;
+	#text: string | null;
+	#bytes: Uint8Array | null;
 	bodyUsed = false;
 
 	constructor(
-		body: string | null = '',
+		body: string | Uint8Array | ArrayBuffer | null = '',
 		init: { status?: number; statusText?: string; headers?: HeadersInit } = {},
 		readonly url = ''
 	) {
-		this.#body = body ?? '';
+		const bytes = body instanceof ArrayBuffer ? new Uint8Array(body) : body instanceof Uint8Array ? body : null;
+		this.#bytes = bytes;
+		this.#text = bytes ? null : ((body as string | null) ?? '');
 		this.status = init.status ?? 200;
 		this.statusText = init.statusText ?? '';
 		this.ok = this.status >= 200 && this.status < 300;
@@ -105,13 +115,21 @@ class NativeResponse {
 	async text() {
 		if (this.bodyUsed) throw new TypeError('body already read');
 		this.bodyUsed = true;
-		return this.#body;
+		return this.#text ?? utf8Decode(this.#bytes!);
 	}
 	async json() {
 		return JSON.parse(await this.text());
 	}
+	async bytes() {
+		if (this.bodyUsed) throw new TypeError('body already read');
+		this.bodyUsed = true;
+		return this.#bytes ? this.#bytes.slice() : utf8Encode(this.#text!);
+	}
+	async arrayBuffer() {
+		return (await this.bytes()).buffer as ArrayBuffer;
+	}
 	clone() {
-		return new NativeResponse(this.#body, { status: this.status, statusText: this.statusText, headers: [...this.headers] }, this.url);
+		return new NativeResponse(this.#bytes ?? this.#text, { status: this.status, statusText: this.statusText, headers: [...this.headers] }, this.url);
 	}
 }
 
@@ -177,13 +195,20 @@ function nativeFetch(input: string | URL | { url: string }, init: RequestInit = 
 	const method = (init.method ?? 'GET').toUpperCase();
 	const headers = new NativeHeaders(init.headers as HeadersInit);
 	let body = '';
+	let bodyEncoding = '';
 	if (init.body != null) {
-		if (typeof init.body !== 'string' && !(init.body instanceof URLSearchParamsLike)) {
-			return Promise.reject(new TypeError('fetch: only string bodies are supported'));
-		}
-		body = String(init.body);
-		if (init.body instanceof URLSearchParamsLike && !headers.has('content-type')) {
-			headers.set('Content-Type', 'application/x-www-form-urlencoded;charset=UTF-8');
+		const raw: unknown = init.body;
+		if (raw instanceof ArrayBuffer || ArrayBuffer.isView(raw)) {
+			const bytes = raw instanceof ArrayBuffer ? new Uint8Array(raw) : new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength);
+			body = base64Encode(bytes);
+			bodyEncoding = 'base64';
+		} else if (typeof raw !== 'string' && !(raw instanceof URLSearchParamsLike)) {
+			return Promise.reject(new TypeError('fetch: the body must be a string, an ArrayBuffer or a typed array'));
+		} else {
+			body = String(raw);
+			if (raw instanceof URLSearchParamsLike && !headers.has('content-type')) {
+				headers.set('Content-Type', 'application/x-www-form-urlencoded;charset=UTF-8');
+			}
 		}
 	}
 	const signal = init.signal as NativeAbortSignal | null | undefined;
@@ -200,19 +225,19 @@ function nativeFetch(input: string | URL | { url: string }, init: RequestInit = 
 		} else {
 			pending.set(id, { resolve, reject, url });
 		}
-		host().http(id, method, url, JSON.stringify(headers), body);
+		host().http(id, method, url, JSON.stringify(headers), body, bodyEncoding);
 	});
 }
 
 // URLSearchParams exists in JavaScriptCore but not in QuickJS: only used for an instanceof check.
 const URLSearchParamsLike: { new (): object } = (globalThis as { URLSearchParams?: { new (): object } }).URLSearchParams ?? class {};
 
-globalThis.__httpDone = (id, status, headers, body, error) => {
+globalThis.__httpDone = (id, status, headers, body, error, encoding) => {
 	const request = pending.get(id);
 	if (!request) return;
 	pending.delete(id);
 	if (error) return request.reject(new TypeError(`fetch failed: ${error}`));
-	request.resolve(new NativeResponse(body, { status, headers: JSON.parse(headers || '{}') }, request.url));
+	request.resolve(new NativeResponse(encoding === 'base64' ? base64Decode(body) : body, { status, headers: JSON.parse(headers || '{}') }, request.url));
 };
 
 // ── WebSocket ────────────────────────────────────────────────────────────

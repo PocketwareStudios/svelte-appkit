@@ -209,6 +209,17 @@ async function networkStep(server: string | undefined) {
 	check(echoed.method === 'POST' && echoed.body === sent, `POST body, UTF-8 (${echoed.body})`);
 	check(echoed.contentType === 'application/json' && echoed.auth === 'Bearer t0k', 'request headers');
 
+	// Binary bodies cross the string bridge as base64 when they aren't valid UTF-8.
+	const bytes = new Uint8Array(await (await fetch(`${server}/bytes`)).arrayBuffer());
+	check(bytes.length === 256 && bytes.every((b, i) => b === i), `binary response body (${bytes.length} bytes)`);
+	const sentBytes = Uint8Array.from([0, 255, 254, 128, 65, 0xc3, 0x28, 10]);
+	const echoedBytes = new Uint8Array(
+		await (await fetch(`${server}/echo-bytes`, { method: 'POST', body: sentBytes })).arrayBuffer()
+	);
+	check(echoedBytes.join(',') === sentBytes.join(','), `binary request body round trip (${echoedBytes.join(',')})`);
+	const textBytes = await (await fetch(`${server}/hello`)).bytes();
+	check(textBytes.length === 17, `arrayBuffer/bytes of a text response (${textBytes.length} bytes)`);
+
 	const missing = await fetch(`${server}/status/404`);
 	check(!missing.ok && missing.status === 404, `404 resolves with ok false (${missing.status})`);
 

@@ -25,8 +25,8 @@ final class WebHost {
 	}
 
 	func install(on native: JSValue) {
-		let http: @convention(block) (Int, String, String, String, String) -> Void = { [weak self] in
-			self?.http(id: $0, method: $1, url: $2, headers: $3, body: $4)
+		let http: @convention(block) (Int, String, String, String, String, String) -> Void = { [weak self] in
+			self?.http(id: $0, method: $1, url: $2, headers: $3, body: $4, bodyEncoding: $5)
 		}
 		let wsOpen: @convention(block) (Int, String, String) -> Void = { [weak self] in
 			self?.sockets.open(id: $0, url: $1, protocols: $2)
@@ -51,26 +51,32 @@ final class WebHost {
 
 	// MARK: - HTTP
 
-	private func http(id: Int, method: String, url: String, headers: String, body: String) {
+	/// A body that isn't valid UTF-8 goes to JS as base64 (`encoding`), so binary data survives the
+	/// string bridge; so does a request body JS sent as base64.
+	private func http(id: Int, method: String, url: String, headers: String, body: String, bodyEncoding: String) {
 		guard let target = URL(string: url), target.scheme != nil else {
-			return DispatchQueue.main.async { self.callJS("__httpDone", [id, 0, "{}", "", "invalid URL: \(url)"]) }
+			return DispatchQueue.main.async { self.callJS("__httpDone", [id, 0, "{}", "", "invalid URL: \(url)", ""]) }
 		}
 		var request = URLRequest(url: target)
 		request.httpMethod = method
 		if let fields = try? JSONSerialization.jsonObject(with: Data(headers.utf8)) as? [String: String] {
 			for (name, value) in fields { request.setValue(value, forHTTPHeaderField: name) }
 		}
-		if !body.isEmpty { request.httpBody = Data(body.utf8) }
+		if bodyEncoding == "base64" { request.httpBody = Data(base64Encoded: body) }
+		else if !body.isEmpty { request.httpBody = Data(body.utf8) }
 
 		httpSession.dataTask(with: request) { [weak self] data, response, error in
 			let http = response as? HTTPURLResponse
 			var fields: [String: String] = [:]
 			for (name, value) in http?.allHeaderFields ?? [:] { fields["\(name)"] = "\(value)" }
 			let headersJSON = (try? JSONSerialization.data(withJSONObject: fields)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
-			let text = data.map { String(decoding: $0, as: UTF8.self) } ?? ""
+			let bytes = data ?? Data()
+			let decoded = String(data: bytes, encoding: .utf8)
+			let text = decoded ?? bytes.base64EncodedString()
+			let encoding = decoded == nil ? "base64" : ""
 			let failure = error.map { $0.localizedDescription } ?? (http == nil ? "no HTTP response" : "")
 			DispatchQueue.main.async {
-				self?.callJS("__httpDone", [id, http?.statusCode ?? 0, headersJSON, failure.isEmpty ? text : "", failure])
+				self?.callJS("__httpDone", [id, http?.statusCode ?? 0, headersJSON, failure.isEmpty ? text : "", failure, failure.isEmpty ? encoding : ""])
 			}
 		}.resume()
 	}

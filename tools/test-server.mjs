@@ -3,6 +3,8 @@
 //
 //   GET  /hello  → {"hello":"world"} with an `X-Test: yes` header
 //   POST /echo   → {"method","body","contentType","auth"}: what the request carried
+//   GET  /bytes  → the 256 byte values 0…255 as application/octet-stream (not valid UTF-8)
+//   POST /echo-bytes → the request body, byte for byte, as application/octet-stream
 //   GET  /status/<n> → an empty response with status n
 //   GET  /last-close → {"code":1000} the close code the last /ws client sent ("none" if it left without one)
 //   GET  /oauth/authorize → a stand-in for Google's sign-in page: redirects straight back to
@@ -19,6 +21,19 @@ import { createServer } from 'node:http';
 const port = Number(process.argv[2] ?? process.env.PORT ?? 8787);
 
 const server = createServer((req, res) => {
+	// Binary routes read raw bytes: the others decode the body as text.
+	if (req.method === 'GET' && req.url === '/bytes') {
+		res.writeHead(200, { 'Content-Type': 'application/octet-stream' });
+		return res.end(Buffer.from(Array.from({ length: 256 }, (_, i) => i)));
+	}
+	if (req.method === 'POST' && req.url === '/echo-bytes') {
+		const chunks = [];
+		req.on('data', (chunk) => chunks.push(chunk));
+		return req.on('end', () => {
+			res.writeHead(200, { 'Content-Type': 'application/octet-stream' });
+			res.end(Buffer.concat(chunks));
+		});
+	}
 	let body = '';
 	req.setEncoding('utf8');
 	req.on('data', (chunk) => (body += chunk));

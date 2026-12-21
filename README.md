@@ -335,8 +335,9 @@ inside it, gives the list all the remaining height. Bare text inside a `box` bec
 - Not allowed by Svelte with a custom renderer: `bind:` on elements (use `value` + `oninput`),
   transitions and animations, `{@html}`, `<svelte:window>`/`<svelte:head>`, and the legacy `on:` directive.
 - No hot reload, lists are not virtualized, no accessibility work yet.
-- `fetch` and `WebSocket` carry text only (UTF-8): no `Blob`, `ArrayBuffer`, `FormData` or binary
-  messages. `fetch` takes an `AbortSignal`, but the request still runs to its end natively (its answer is dropped). Enough for a JSON API and a chat socket. No cookies either:
+- `fetch` takes string, `ArrayBuffer` and typed-array bodies and has `arrayBuffer()` and `bytes()` on the
+  response (binary data crosses the bridge as base64); `WebSocket` carries text only. No `Blob`, `FormData`
+  or binary socket messages. `fetch` takes an `AbortSignal`, but the request still runs to its end natively (its answer is dropped). Enough for a JSON API and a chat socket. No cookies either:
   responses' `Set-Cookie` is ignored on every platform, so send tokens yourself (`Authorization`). Plain `http://` and
   `ws://` need the app's permission: on iOS `NSAllowsLocalNetworking` (local addresses), on Android
   `res/xml/network_security_config.xml` (the demo allows every address, to join servers it finds
@@ -354,9 +355,8 @@ inside it, gives the list all the remaining height. Bare text inside a `box` bec
 ## Possible next steps
 
 1. Bundled image assets (today: data/http/file URLs).
-2. Binary bodies for `fetch` (`arrayBuffer()`, uploads).
-3. Hot reload: watch `js/dist/app.js`, then re-create the `JSContext` and root view.
-4. Windows: WinUI 3 in C#, with a JavaScript engine such as Jint or ClearScript.
+2. Hot reload: watch `js/dist/app.js`, then re-create the `JSContext` and root view.
+3. Windows: WinUI 3 in C#, with a JavaScript engine such as Jint or ClearScript.
 
 ## Related projects
 

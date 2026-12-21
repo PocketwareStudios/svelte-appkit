@@ -2,6 +2,7 @@ package dev.svelteappkit
 
 import android.content.Context
 import android.os.Handler
+import android.util.Base64
 import android.os.Looper
 import okhttp3.Call
 import okhttp3.Callback
@@ -15,6 +16,9 @@ import okhttp3.WebSocketListener
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.CodingErrorAction
 
 /**
  * The host side of js/src/web.ts (fetch, WebSocket, localStorage) on Android: OkHttp for HTTP and
@@ -36,33 +40,53 @@ class WebHost(context: Context, private val callJS: (String) -> Unit) {
 
     // ── HTTP ──
 
-    fun http(id: Int, method: String, url: String, headers: String, body: String) {
+    /**
+     * A response body that isn't valid UTF-8 goes to JS as base64 (the last argument of `__httpDone`),
+     * so binary data survives the string bridge; so does a request body JS sent as base64.
+     */
+    fun http(id: Int, method: String, url: String, headers: String, body: String, bodyEncoding: String) {
         val request = try {
             val fields = JSONObject(headers).let { json -> json.keys().asSequence().associateWith { json.getString(it) } }
             val noBody = method == "GET" || method == "HEAD"
             Request.Builder()
                 .url(url)
                 .headers(fields.toHeaders())
-                .method(method, if (noBody) null else body.toRequestBody(null))
+                .method(
+                    method,
+                    when {
+                        noBody -> null
+                        bodyEncoding == "base64" -> Base64.decode(body, Base64.DEFAULT).toRequestBody(null)
+                        else -> body.toRequestBody(null)
+                    }
+                )
                 .build()
         } catch (e: IllegalArgumentException) {
-            return post("__httpDone", id, 0, "{}", "", "invalid request: ${e.message}")
+            return post("__httpDone", id, 0, "{}", "", "invalid request: ${e.message}", "")
         }
         client.newCall(request).enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
-                post("__httpDone", id, 0, "{}", "", e.message ?: e.javaClass.simpleName)
+                post("__httpDone", id, 0, "{}", "", e.message ?: e.javaClass.simpleName, "")
             }
 
             override fun onResponse(call: Call, response: Response) {
                 response.use {
                     val fields = JSONObject()
                     for ((name, values) in it.headers.toMultimap()) fields.put(name, values.joinToString(", "))
-                    val text = try {
-                        it.body?.string() ?: ""
+                    val bytes = try {
+                        it.body?.bytes() ?: ByteArray(0)
                     } catch (e: IOException) {
-                        return post("__httpDone", id, 0, "{}", "", e.message ?: "body read failed")
+                        return post("__httpDone", id, 0, "{}", "", e.message ?: "body read failed", "")
                     }
-                    post("__httpDone", id, it.code, fields.toString(), text, "")
+                    val text = try {
+                        Charsets.UTF_8.newDecoder()
+                            .onMalformedInput(CodingErrorAction.REPORT)
+                            .onUnmappableCharacter(CodingErrorAction.REPORT)
+                            .decode(ByteBuffer.wrap(bytes)).toString()
+                    } catch (e: CharacterCodingException) {
+                        null
+                    }
+                    if (text != null) post("__httpDone", id, it.code, fields.toString(), text, "", "")
+                    else post("__httpDone", id, it.code, fields.toString(), Base64.encodeToString(bytes, Base64.NO_WRAP), "", "base64")
                 }
             }
         })
