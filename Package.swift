@@ -12,6 +12,7 @@ let package = Package(
 		.library(name: "SvelteNativeCore", targets: ["SvelteNativeCore"]),
 		// Optional native modules (svelte-appkit/modules): register them on the host's runtime.
 		.library(name: "SvelteGoogleSignIn", targets: ["SvelteGoogleSignIn"]),
+		.library(name: "SvelteAppleSignIn", targets: ["SvelteAppleSignIn"]),
 		// The macOS demo (./run.sh). The iOS demo is ios/.
 		.executable(name: "SvelteAppKitDemo", targets: ["SvelteAppKitDemo"])
 	],
@@ -22,6 +23,8 @@ let package = Package(
 		.target(name: "SvelteUIKit", dependencies: ["SvelteNativeCore"], swiftSettings: [.swiftLanguageMode(.v5)]),
 		// svelte-appkit/google: Google sign-in over ASWebAuthenticationSession, no Google SDK.
 		.target(name: "SvelteGoogleSignIn", dependencies: ["SvelteNativeCore"], swiftSettings: [.swiftLanguageMode(.v5)]),
+		// svelte-appkit/apple: Sign in with Apple (ASAuthorizationAppleIDProvider).
+		.target(name: "SvelteAppleSignIn", dependencies: ["SvelteNativeCore"], swiftSettings: [.swiftLanguageMode(.v5)]),
 		.executableTarget(
 			name: "SvelteAppKitDemo",
 			dependencies: ["SvelteAppKit", "SvelteGoogleSignIn"],

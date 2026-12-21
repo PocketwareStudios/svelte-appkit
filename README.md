@@ -204,6 +204,24 @@ const off = onNativeEvent('player', 'progress', (p) => console.log(p)); // Modul
 A module's `attach(to:)` gets a `ModuleHost`: `emit(event, payload)`, and the window (Apple) or
 activity (Android) to present native UI from.
 
+### Sign in with Apple
+
+On macOS and iOS (Apple requires it on iOS once another social sign-in is offered), the optional
+`SvelteAppleSignIn` product: the system's sign-in sheet, no SDK. The app needs the Sign in with Apple
+capability. Not available on Android (`appleSignInAvailable()` is false there).
+
+```swift
+import SvelteAppleSignIn
+host.runtime.register(AppleSignInModule())
+```
+
+```ts
+import { appleSignInAvailable, signInWithApple } from 'svelte-appkit/apple';
+const { idToken, user } = await signInWithApple(); // verify the token on your backend
+```
+
+Apple returns the user's name and email only the first time they sign in to the app.
+
 ### Keep the screen awake
 
 Every host registers a built-in `screen` module, with a small wrapper, for a phone that hosts a session
