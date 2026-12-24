@@ -26,6 +26,8 @@
 		"./google": "./src/google.ts",
 		"./apple": "./src/apple.ts",
 		"./device": "./src/device.ts",
+		"./webview": "./src/webview.ts",
+		"./push": "./src/push.ts",
 		"./files": "./src/files.ts",
 		"./assets": {
 			"types": "./assets.d.ts"
@@ -53,7 +55,7 @@
 		"assets.d.ts"
 	],
 	"scripts": {
-		"test": "node --test test/*.test.js"
+		"test": "node --experimental-strip-types --no-warnings --test test/*.test.js"
 	},
 	"peerDependencies": {
 		"@skeletonlabs/skeleton": "^5.0.7",

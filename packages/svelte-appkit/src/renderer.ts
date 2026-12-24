@@ -62,7 +62,7 @@ export class RNode {
 
 const CONTAINERS = new Set(['root', 'box', 'scroll']);
 const LABELS = new Set(['text', 'button']);
-const LEAVES = new Set(['input', 'img', 'toggle', 'slider', 'select']);
+const LEAVES = new Set(['input', 'img', 'toggle', 'slider', 'select', 'webview']);
 const warned = new Set<string>();
 
 /** The native kind of an element: unknown tags become boxes (warned once). */
@@ -216,6 +216,25 @@ function release(node: RNode) {
 		push(['release', node.id]);
 	}
 	for (const child of node.children) release(child);
+}
+
+let commandSeq = 0;
+
+/** Sends a one-off command to a native view (a webview's post or eval): an attribute with a fresh `seq`. */
+export function sendCommand(node: RNode, command: Record<string, unknown>) {
+	if (!node.native) return false;
+	push(['attr', node.id, 'command', JSON.stringify({ seq: ++commandSeq, ...command })]);
+	return true;
+}
+
+/** The element whose `name` attribute is `name` (a webview, for `postToWebView`), if it is on screen. */
+export function findByName(name: string, from: RNode = root): RNode | null {
+	if (from.attrs.get('name') === name) return from;
+	for (const child of from.children) {
+		const found = findByName(name, child);
+		if (found) return found;
+	}
+	return null;
 }
 
 export function flush() {

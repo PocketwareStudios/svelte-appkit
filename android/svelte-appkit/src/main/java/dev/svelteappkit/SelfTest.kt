@@ -54,6 +54,7 @@ class SelfTest(
             "tree" -> tree.describe()
             "visible" -> isFullyVisible(text)
             "scrollToEnd" -> scrollToEnd()
+            "scrollRowToEnd" -> scrollRowToEnd()
             "flipToggle" -> flipToggle()
             "slide" -> slide((arg as? Number)?.toDouble(), release = false)
             "release" -> slide(null, release = true)
@@ -128,6 +129,12 @@ class SelfTest(
     private fun scrollToEnd(): Boolean {
         val scroll = scrollView() ?: return false
         // After any pending layout pass (it runs before posted tasks), so the end is the final one.
+        scroll.post { scroll.scrollToEnd() }
+        return true
+    }
+
+    private fun scrollRowToEnd(): Boolean {
+        val scroll = controls<ScrollBox>().firstOrNull { it.isRow } ?: return false
         scroll.post { scroll.scrollToEnd() }
         return true
     }

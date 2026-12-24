@@ -18,6 +18,18 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 	}
 }
 
+extension AppDelegate {
+	// svelte-appkit/push: UIKit hands the APNs token to the app delegate (the demo has no push
+	// entitlement, so these only run in an app that has one).
+	func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+		PushNotifications.didRegister(deviceToken: deviceToken)
+	}
+
+	func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+		PushNotifications.didFail(error)
+	}
+}
+
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 	var window: UIWindow?
 	private let host = SvelteHost()

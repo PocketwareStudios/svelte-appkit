@@ -13,6 +13,13 @@
 	let lockCode = $state('2468');
 	let sortOrder = $state('Newest');
 	let logLines = $state<string[]>([]);
+	// A webview: the page tells the app it is ready, and answers what the app posts to it.
+	let webLog = $state('waiting');
+	const probePage = `<!doctype html><meta name=viewport content="width=device-width"><body style="margin:0;font:12px sans-serif;color:gray">web view
+<script>
+appkit.postMessage('ready');
+window.addEventListener('message', function (e) { appkit.postMessage('pong: ' + e.data); });
+<\/script>`;
 
 	$effect(() => {
 		const timer = setInterval(() => seconds++, 1000);
@@ -126,6 +133,19 @@
 				<text size={12}>{line}</text>
 			{/each}
 		</scroll>
+	</box>
+
+	<!-- direction="row": scrolls horizontally. -->
+	<scroll direction="row" gap={6} height={32}>
+		{#each Array.from({ length: 16 }, (_, i) => i + 1) as n (n)}
+			<box padding={6} background="#8e8e9333" radius={6}><text size={12}>Chip {n}</text></box>
+		{/each}
+	</scroll>
+
+	<!-- webview: DOM content, with strings both ways. -->
+	<box direction="row" gap={8} align="center">
+		<text size={12}>Web: {webLog}</text>
+		<webview name="probe" html={probePage} height={20} grow onmessage={(e) => (webLog = e.currentTarget.data)} />
 	</box>
 
 	<text color="secondary" size={11}>{todos.length} to-do(s) · running for {seconds}s · {logoInfo}</text>

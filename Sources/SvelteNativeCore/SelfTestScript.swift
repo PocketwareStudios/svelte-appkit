@@ -25,6 +25,8 @@ public protocol SelfTestDriver: AnyObject {
 	func scrollMetrics() -> (visible: Double, content: Double)?
 	/// Scrolls the first scroll element to its end.
 	func scrollToEnd() -> Bool
+	/// Scrolls the first horizontal scroll element (`direction="row"`) to its end.
+	func scrollRowToEnd() -> Bool
 	/// Flips the first toggle the way a tap does (new state, then the control's action).
 	func flipToggle() -> Bool
 	/// Moves the first slider to `value` the way a drag does (continuous action); with `release`,
@@ -85,6 +87,7 @@ public final class SelfTestScript {
 		case "tree": return driver.describeTree()
 		case "visible": return driver.isFullyVisible(text)
 		case "scrollToEnd": return driver.scrollToEnd()
+		case "scrollRowToEnd": return driver.scrollRowToEnd()
 		case "flipToggle": return driver.flipToggle()
 		case "slide": return driver.slide(to: arg.toDouble(), release: false)
 		case "release": return driver.slide(to: nil, release: true)

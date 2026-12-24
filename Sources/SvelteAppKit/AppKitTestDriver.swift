@@ -85,6 +85,15 @@ final class AppKitTestDriver: SelfTestDriver {
 		return true
 	}
 
+	func scrollRowToEnd() -> Bool {
+		guard let scroll = controls(NSScrollView.self).first(where: { $0.hasHorizontalScroller }),
+			  let row = scroll.documentView else { return false }
+		let clip = scroll.contentView
+		clip.scroll(to: NSPoint(x: max(0, row.frame.width - clip.bounds.width), y: 0))
+		scroll.reflectScrolledClipView(clip)
+		return true
+	}
+
 	func flipToggle() -> Bool {
 		guard let toggle = controls(NSSwitch.self).first else { return false }
 		toggle.state = toggle.state == .on ? .off : .on

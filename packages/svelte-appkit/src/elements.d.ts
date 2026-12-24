@@ -80,6 +80,18 @@ declare module 'svelte/elements' {
 		// `color` already exists: `#rrggbb`, or `secondary` / `accent` / `label` (system colors)
 	}
 	interface HTMLButtonAttributes extends NativeLayout {}
+	// <webview>: a web view (WKWebView / android.webkit.WebView), for what needs the DOM: a score
+	// renderer, lyrics. `src` (a URL) already exists; `html` is a page to show (`baseUrl`: what its
+	// relative links resolve against), `name` is what `postToWebView` / `evaluateInWebView`
+	// (svelte-appkit/webview) find it by. Give it `grow` or a `height`. The page sends strings with
+	// `appkit.postMessage(string)`: `onmessage`, `e.currentTarget.data`. `onload` fires when the page
+	// finished loading, `onerror` when it couldn't (`e.currentTarget.message`).
+	interface HTMLWebViewAttributes extends NativeLayout {
+		html?: string;
+		baseUrl?: string;
+		name?: string;
+		onmessage?: (e: { currentTarget: { data: string } }) => void;
+	}
 	// <select>: a pop-up menu of strings (NSPopUpButton / UIMenu button / Spinner). No <option>
 	// children: pass `options`. `value` is the selected option (default: the first), `disabled`, and
 	// `onchange` fires once the user picks: `e.currentTarget.value` is the chosen option.

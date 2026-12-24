@@ -25,7 +25,7 @@ jobs:
         working-directory: js
         run: pnpm install --frozen-lockfile && pnpm check
 
-      - name: Styling engine tests
+      - name: Unit tests (styling engine, bytes, URL)
         run: pnpm test
 
       - name: macOS self-test
