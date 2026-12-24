@@ -53,7 +53,7 @@
 		"assets.d.ts"
 	],
 	"scripts": {
-		"test": "node --test test/*.test.js"
+		"test": "node --experimental-strip-types --no-warnings --test test/*.test.js"
 	},
 	"peerDependencies": {
 		"@skeletonlabs/skeleton": "^5.0.7",
