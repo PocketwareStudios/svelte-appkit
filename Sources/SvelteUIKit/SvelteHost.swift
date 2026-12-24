@@ -37,6 +37,7 @@ public final class SvelteHost {
 		runtime.presentationWindow = { [weak content] in content?.window }
 		runtime.register(ScreenModule()) // svelte-appkit/device
 		runtime.register(FilesModule()) // svelte-appkit/files
+		runtime.register(PushModule()) // svelte-appkit/push
 		tree.onEvent = { [unowned runtime] id, type, payload in runtime.dispatch(id: id, type: type, payload: payload) }
 	}
 

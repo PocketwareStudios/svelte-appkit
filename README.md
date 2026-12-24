@@ -225,6 +225,47 @@ const { idToken, user } = await signInWithApple(); // verify the token on your b
 
 Apple returns the user's name and email only the first time they sign in to the app.
 
+### Push notifications
+
+`svelte-appkit/push` registers for push and gives your backend the device token:
+
+```ts
+import { pushAvailable, registerForPush } from 'svelte-appkit/push';
+if (pushAvailable()) {
+  const { platform, token } = await registerForPush(); // asks the user; platform is 'apns' or 'fcm'
+}
+```
+
+**iOS** has the module built in (APNs, needs the Push Notifications capability and a device). UIKit hands
+the token to the app delegate, so forward it:
+
+```swift
+func application(_ app: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
+    PushNotifications.didRegister(deviceToken: token)
+}
+func application(_ app: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+    PushNotifications.didFail(error)
+}
+```
+
+**Android** needs your Firebase project (`google-services.json`, the Firebase SDK), so the library doesn't
+ship it: register a module named `push` that answers `register` with `{ platform: 'fcm', token }`:
+
+```kotlin
+class PushModule : NativeModule {
+    override val name = "push"
+    override fun call(method: String, args: JSONArray, reply: ModuleReply) {
+        if (method != "register") return reply.reject("unknown-method", "no such method")
+        FirebaseMessaging.getInstance().token
+            .addOnSuccessListener { reply.resolve(JSONObject().put("platform", "fcm").put("token", it)) }
+            .addOnFailureListener { reply.reject("register", it.message ?: "FCM refused") }
+    }
+}
+host.register(PushModule())
+```
+
+There is no push module on macOS.
+
 ### Keep the screen awake
 
 Every host registers a built-in `screen` module, with a small wrapper, for a phone that hosts a session
