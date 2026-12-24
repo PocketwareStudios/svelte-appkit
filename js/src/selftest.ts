@@ -5,7 +5,7 @@
 // through one synchronous call, `__native.test(command, arg)`, which each platform implements with
 // its own driver (AppKitTestDriver, UIKitTestDriver, SelfTest.kt):
 //
-//   click(title) type(text) submit() flipToggle() scrollToEnd() slide(value) release() pick(option)  → boolean
+//   click(title) type(text) submit() flipToggle() scrollToEnd() scrollRowToEnd() slide(value) release() pick(option)  → boolean
 //   focus(placeholder) → boolean: type/submit/inputValue act on that input ('' = the first one)
 //   inputValue() → string | null      tree() → the native view tree as text (`<kind> [x,y w×h] ...`)
 //   visible(text) → is a label containing text entirely on screen, not clipped by a scroll view?
@@ -26,7 +26,7 @@ import { cancelGoogleSignIn, googleSignInAvailable, signInWithGoogle } from 'sve
 
 type Command =
 	| 'click' | 'focus' | 'type' | 'submit' | 'inputValue' | 'tree' | 'snapshot' | 'visible' | 'scrollMetrics'
-	| 'scrollToEnd' | 'flipToggle' | 'slide' | 'release' | 'pick' | 'finish';
+	| 'scrollToEnd' | 'scrollRowToEnd' | 'flipToggle' | 'slide' | 'release' | 'pick' | 'finish';
 
 declare global {
 	var __runSelfTest: (options?: { server?: string; platform?: 'apple' | 'android' }) => void;
@@ -144,6 +144,15 @@ const steps: [name: string, action: () => Promise<void> | void, check: (step: Ch
 		c.expect('"Line 10"');
 		c.ok(test('visible', 'Line 10'), 'newest log line not visible');
 		c.ok(!test('visible', 'Line 2'), 'log did not scroll to its end (Line 2 still visible)');
+	}],
+	// A horizontal scroll: the first chip is on screen and the last is clipped, until it scrolls to its end.
+	['15-chips-start', async () => {}, (c) => {
+		c.ok(test('visible', 'Chip 1'), 'first chip not visible');
+		c.ok(!test('visible', 'Chip 16'), 'last chip visible before scrolling: the row is not scrolling');
+	}],
+	['16-chips-end', () => act('scrollRowToEnd', undefined, 'no horizontal scroll'), (c) => {
+		c.ok(test('visible', 'Chip 16'), 'last chip not visible after scrolling');
+		c.ok(!test('visible', 'Chip 2'), 'second chip still visible after scrolling to the end');
 	}]
 ];
 

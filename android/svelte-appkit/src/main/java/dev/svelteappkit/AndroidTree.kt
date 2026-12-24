@@ -533,6 +533,8 @@ class ScrollBox(context: Context) : FrameLayout(context) {
     private val vertical = ScrollView(context)
     private val horizontal = HorizontalScrollView(context)
     private var isHorizontal = false
+    /** Is it a horizontal scroll (`direction="row"`)? */
+    val isRow get() = isHorizontal
 
     /** `stick="end"`: start at the end of the content and stay there as it grows, unless the user scrolled away from the end. */
     var stickToEnd = false

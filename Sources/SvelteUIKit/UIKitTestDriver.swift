@@ -83,6 +83,13 @@ final class UIKitTestDriver: SelfTestDriver {
 		return true
 	}
 
+	func scrollRowToEnd() -> Bool {
+		guard let scroll = controls(ScrollBox.self).first(where: { $0.alwaysBounceHorizontal }) else { return false }
+		let end = scroll.contentSize.width - scroll.bounds.width + scroll.adjustedContentInset.right
+		scroll.setContentOffset(CGPoint(x: max(-scroll.adjustedContentInset.left, end), y: 0), animated: false)
+		return true
+	}
+
 	func flipToggle() -> Bool {
 		guard let toggle = controls(UISwitch.self).first else { return false }
 		toggle.setOn(!toggle.isOn, animated: false)

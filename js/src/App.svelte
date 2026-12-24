@@ -128,5 +128,12 @@
 		</scroll>
 	</box>
 
+	<!-- direction="row": scrolls horizontally. -->
+	<scroll direction="row" gap={6} height={32}>
+		{#each Array.from({ length: 16 }, (_, i) => i + 1) as n (n)}
+			<box padding={6} background="#8e8e9333" radius={6}><text size={12}>Chip {n}</text></box>
+		{/each}
+	</scroll>
+
 	<text color="secondary" size={11}>{todos.length} to-do(s) · running for {seconds}s · {logoInfo}</text>
 </box>
