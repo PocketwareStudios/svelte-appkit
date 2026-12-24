@@ -135,6 +135,9 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
                 onInput = { onEvent?.invoke(id, "input", mapOf("value" to it)) }
                 onChange = { onEvent?.invoke(id, "change", mapOf("value" to it)) }
             }
+            "webview" -> NodeWebView(context).apply {
+                onEvent = { type, payload -> this@AndroidTree.onEvent?.invoke(id, type, payload) }
+            }
             "select" -> NodeSelect(context).apply {
                 onChange = { onEvent?.invoke(id, "change", mapOf("value" to it)) }
             }
@@ -303,6 +306,7 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
                 "step" -> view.setFromJS(step = value.number ?: 0.0)
                 "disabled" -> view.isEnabled = !value.isOn
             }
+            is NodeWebView -> view.setAttribute(name, value.string)
             is NodeSelect -> when (name) {
                 "options" -> view.setOptions(parseOptions(value.string))
                 "value" -> view.setValue(value.string)

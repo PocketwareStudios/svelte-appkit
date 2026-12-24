@@ -22,6 +22,7 @@
 import { WebSocketServer, type ServerSocket } from 'svelte-appkit/server';
 import { ServiceBrowser, type FoundService } from 'svelte-appkit/discovery';
 import { callNative, hasNativeModule, NativeModuleError, onNativeEvent } from 'svelte-appkit/modules';
+import { postToWebView } from 'svelte-appkit/webview';
 import { cancelGoogleSignIn, googleSignInAvailable, signInWithGoogle } from 'svelte-appkit/google';
 
 type Command =
@@ -47,6 +48,11 @@ function test<T = boolean>(command: Command, arg?: string | number): T {
 
 function ok(success: unknown, message: string) {
 	if (!success) failures.push(message);
+}
+
+/** Polls the native tree (up to 5 s) until it contains `fragment`: for what happens in another engine. */
+async function waitForTree(fragment: string) {
+	for (let i = 0; i < 25 && !test<string>('tree').includes(fragment); i++) await sleep(200);
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -153,7 +159,13 @@ const steps: [name: string, action: () => Promise<void> | void, check: (step: Ch
 	['16-chips-end', () => act('scrollRowToEnd', undefined, 'no horizontal scroll'), (c) => {
 		c.ok(test('visible', 'Chip 16'), 'last chip not visible after scrolling');
 		c.ok(!test('visible', 'Chip 2'), 'second chip still visible after scrolling to the end');
-	}]
+	}],
+	// A webview: its page posted 'ready', then answers what the app posts to it.
+	['17-webview-ready', () => waitForTree('"Web: ready"'), (c) => c.expect('"Web: ready"')],
+	['18-webview-answers', async () => {
+		ok(postToWebView('probe', 'ping'), 'no webview named "probe"');
+		await waitForTree('"Web: pong: ping"');
+	}, (c) => c.expect('"Web: pong: ping"')]
 ];
 
 interface Check {

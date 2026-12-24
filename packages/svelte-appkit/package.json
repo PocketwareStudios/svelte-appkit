@@ -26,6 +26,7 @@
 		"./google": "./src/google.ts",
 		"./apple": "./src/apple.ts",
 		"./device": "./src/device.ts",
+		"./webview": "./src/webview.ts",
 		"./push": "./src/push.ts",
 		"./files": "./src/files.ts",
 		"./assets": {

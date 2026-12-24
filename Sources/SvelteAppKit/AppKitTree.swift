@@ -16,6 +16,7 @@ import SvelteNativeCore
 /// - `slider`: NSSlider — value, min, max, step, disabled; fires `input` (dragging) and `change` (released)
 /// - `toggle`: NSSwitch — checked, disabled; fires `change` (`checked`)
 /// - `img`: ImageBox (layer-backed) — src, alt, fit, radius, width, height; fires `load` and `error`
+/// - `webview`: NodeWebView (WKWebView) — src, html, baseUrl, command; fires `load`, `error`, `message`
 /// - `select`: NodeSelect (NSPopUpButton) — options (JSON array of strings), value, disabled; fires `change` (`value`)
 /// - `label`: bare text inside a box
 ///
@@ -106,6 +107,8 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 				onEvent?(id, "change", ["value": slider.doubleValue])
 			}
 			view = slider
+		case "webview":
+			view = NodeWebView(id: id) { [weak self] id, type, payload in self?.onEvent?(id, type, payload) }
 		case "select":
 			let select = NodeSelect()
 			select.nodeId = id
@@ -268,6 +271,8 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		}
 
 		switch view {
+		case let web as NodeWebView:
+			web.setAttribute(name, value)
 		case let slider as NodeSlider:
 			switch name {
 			case "value": slider.wanted = number ?? 0

@@ -7,6 +7,7 @@ import UIKit
 /// - `root` (id 0) and `box`: UIStackView — direction, gap, padding, align, background, radius
 /// - `scroll`: UIScrollView around a column stack — direction (`row`: scrolls horizontally), gap, padding,
 ///   align (needs grow or height)
+/// - `webview`: NodeWebView (WKWebView) — src, html, baseUrl, command; fires `load`, `error`, `message`
 /// - `select`: NodeSelect (a UIButton showing a UIMenu) — options (JSON array of strings), value, disabled;
 ///   fires `change` (`value`)
 /// - `text` / `label`: UILabel (wrapping) — size, weight, color
@@ -77,6 +78,8 @@ final class UIKitTree: NativeTree {
 				onEvent?(id, "change", ["value": Double(slider.value)])
 			}, for: [.touchUpInside, .touchUpOutside, .touchCancel])
 			view = slider
+		case "webview":
+			view = NodeWebView(id: id) { [weak self] id, type, payload in self?.onEvent?(id, type, payload) }
 		case "select":
 			let select = NodeSelect()
 			select.onChange = { [unowned self] value in onEvent?(id, "change", ["value": value]) }
@@ -258,6 +261,8 @@ final class UIKitTree: NativeTree {
 		}
 
 		switch view {
+		case let web as NodeWebView:
+			web.setAttribute(name, value)
 		case let slider as NodeSlider:
 			switch name {
 			case "value": slider.wanted = value.number ?? 0

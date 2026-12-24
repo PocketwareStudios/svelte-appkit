@@ -280,6 +280,24 @@ iOS sets `isIdleTimerDisabled`, macOS holds a display-sleep power assertion, And
 `FLAG_KEEP_SCREEN_ON`. It lasts while the app is in front: a foreground service for background hosting
 on Android is not provided.
 
+### Web views
+
+For what needs the DOM (a score renderer such as alphaTab, a karaoke display), a `webview` shows a page and
+exchanges strings with it:
+
+```svelte
+<webview name="score" html={page} grow onmessage={(e) => handle(JSON.parse(e.currentTarget.data))} />
+```
+
+```ts
+import { postToWebView } from 'svelte-appkit/webview';
+postToWebView('score', JSON.stringify({ play: true }));
+// in the page: window.addEventListener('message', (e) => e.data);  appkit.postMessage(string) sends back
+```
+
+Messages are strings (send JSON). `evaluateInWebView(name, js)` runs a script in the page. The page is
+plain web content: load libraries from `src`/`baseUrl` or inline them in `html`.
+
 ### Pick a file
 
 A built-in `files` module opens the system's document picker (`NSOpenPanel`, `UIDocumentPickerViewController`,
@@ -455,6 +473,7 @@ App.svelte ──► renderer.ts ──batch of ops──► NativeTree.swift �
 | `input`  | `NSTextField` / `UITextField`    | `value`, `placeholder`, `type` (`password` hides the text; `email` gets the email keyboard on iOS/Android); `oninput` (`e.currentTarget.value`), `onsubmit` (Return) |
 | `slider` | `NSSlider` / `UISlider`          | `value`, `min` (0), `max` (100), `step` (values snap to it), `disabled`; `oninput` while dragging, `onchange` on release (`e.currentTarget.value`) |
 | `select` | `NSPopUpButton` / `UIButton` with a `UIMenu` / `Spinner` | `options` (array of strings), `value` (default: the first option), `disabled`; `onchange` (`e.currentTarget.value`) |
+| `webview` | `WKWebView` / `android.webkit.WebView` | `src` (a URL), `html` (a page; put `baseUrl` before it), `name`; `onload`, `onerror` (`message`), `onmessage` (`e.currentTarget.data`). Give it `grow` or `height` |
 | `toggle` | `NSSwitch` / `UISwitch`          | `checked`, `disabled`; `onchange` (`e.currentTarget.checked`). Put a `text` next to it as its label |
 | `img`    | layer-backed `NSView` / `UIImageView` | `src` (`data:`, `http(s)://`, `file://`), `alt`, `fit` (`contain`\|`cover`\|`fill`), `radius`; `onload` (`naturalWidth`/`naturalHeight` on `currentTarget`), `onerror` |
 | any      |                                  | `grow` (take the free space along the parent's axis), `width`, `height`                                      |
