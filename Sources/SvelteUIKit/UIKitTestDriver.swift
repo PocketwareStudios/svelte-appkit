@@ -22,9 +22,14 @@ final class UIKitTestDriver: SelfTestDriver {
 		controls(NodeField.self).first { placeholder.isEmpty || $0.placeholderText == placeholder }
 	}
 
+	/// A `textarea` stands in when no single-line input matches (typed into by `type`; it has no Return).
+	private var area: NodeTextArea? {
+		controls(NodeTextArea.self).first { placeholder.isEmpty || $0.placeholderLabel.text == placeholder }
+	}
+
 	func focus(_ placeholder: String) -> Bool {
 		self.placeholder = placeholder
-		return field != nil
+		return field != nil || area != nil
 	}
 
 	func click(_ title: String) -> Bool {
@@ -36,6 +41,11 @@ final class UIKitTestDriver: SelfTestDriver {
 	}
 
 	func type(_ text: String) -> Bool {
+		if field == nil, let area {
+			area.text = text
+			area.textViewDidChange(area)
+			return true
+		}
 		guard let field else { return false }
 		field.text = text
 		field.sendActions(for: .editingChanged)
@@ -43,12 +53,13 @@ final class UIKitTestDriver: SelfTestDriver {
 	}
 
 	func submit() -> Bool {
+		if field == nil, area != nil { return false } // a textarea has no Return: click its button
 		guard let field else { return false }
 		field.sendActions(for: .primaryActionTriggered)
 		return true
 	}
 
-	func inputValue() -> String? { field?.text }
+	func inputValue() -> String? { field?.text ?? area?.text }
 
 	func describeTree() -> String { tree.describe() }
 
