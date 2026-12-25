@@ -264,6 +264,19 @@ class PushModule : NativeModule {
 host.register(PushModule())
 ```
 
+Taps: `onNotificationTap` gives you the custom data of each notification the user taps, including the one
+that started the app:
+
+```ts
+import { onNotificationTap } from 'svelte-appkit/push';
+const stop = onNotificationTap((data) => openScreenFor(data)); // data: { kind: 'chat_message', groupId: '…' }
+```
+
+On iOS call `PushNotifications.install()` from `application(_:didFinishLaunchingWithOptions:)` so a launching tap
+isn't missed (notifications that arrive while the app is open are not shown). On Android your `PushModule`
+answers `launch` (the notification that started the app, once, or null) and emits a `tap` event with the
+notification's `data` extras.
+
 There is no push module on macOS.
 
 ### Keep the screen awake
