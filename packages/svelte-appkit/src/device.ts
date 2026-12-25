@@ -7,7 +7,7 @@
 // iOS: UIApplication.isIdleTimerDisabled. macOS: a display-sleep power assertion. Android:
 // FLAG_KEEP_SCREEN_ON on the activity's window. It lasts while the app is in front.
 
-import { callNative, hasNativeModule } from './modules';
+import { callNative, hasNativeModule, onNativeEvent } from './modules';
 
 /** Is the screen module there (every svelte-appkit host registers it)? */
 export const deviceAvailable = () => hasNativeModule('screen');
@@ -53,3 +53,22 @@ export async function keepScreenAwake(on = true): Promise<boolean> {
 	await callNative('screen', 'keepAwake', on);
 	return true;
 }
+
+/**
+ * Android: keeps the app running while it hosts something (a server on the local network) and the user is in
+ * another app or the phone is locked: a foreground service with an ongoing notification (`title`, `text`)
+ * that has a Stop button, plus a wake lock and a Wi-Fi lock. `keepRunning(false)` ends it. Resolves false
+ * where the host has no such module (iOS and macOS: iOS suspends apps in the background, there is no equivalent).
+ * Start it while the app is in front: Android refuses to start one from the background. The app should also
+ * call `KeepRunning.stop(context)` when its activity is destroyed (see KeepRunning.kt). On Android 13+ the
+ * notification only shows once the app has the notification permission.
+ */
+export async function keepRunning(on = true, notice: { title?: string; text?: string } = {}): Promise<boolean> {
+	if (!hasNativeModule('background')) return false;
+	if (on) await callNative('background', 'start', notice.title ?? '', notice.text ?? '');
+	else await callNative('background', 'stop');
+	return true;
+}
+
+/** Called when the user presses Stop on the keep-running notification. Returns the function that stops listening. */
+export const onKeepRunningStopped = (listener: () => void) => onNativeEvent('background', 'stopped', listener);

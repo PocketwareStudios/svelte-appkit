@@ -290,8 +290,22 @@ await keepScreenAwake(true); // false lets it sleep again
 ```
 
 iOS sets `isIdleTimerDisabled`, macOS holds a display-sleep power assertion, Android sets
-`FLAG_KEEP_SCREEN_ON`. It lasts while the app is in front: a foreground service for background hosting
-on Android is not provided.
+`FLAG_KEEP_SCREEN_ON`. It lasts while the app is in front.
+
+To keep hosting while the app is in the background (Android only; iOS suspends apps):
+
+```ts
+import { keepRunning, onKeepRunningStopped } from 'svelte-appkit/device';
+await keepRunning(true, { title: 'blabla', text: 'Hosting the band' }); // a foreground service + notification
+onKeepRunningStopped(() => stopHosting());                                // the user pressed Stop on it
+await keepRunning(false);
+```
+
+It is a foreground service (type `specialUse`) with an ongoing notification, a wake lock and a Wi-Fi lock;
+start it while the app is in front. The library's manifest adds the permissions and the service. The service
+keeps the process alive, not the activity: call `KeepRunning.stop(this)` from your activity's `onDestroy`
+when `isFinishing`, or the notification outlives a swiped-away app. Android 13+ shows the notification only
+once the app has the notification permission.
 
 The same module opens links (`http`, `https` and `mailto:` only; other schemes are refused):
 
