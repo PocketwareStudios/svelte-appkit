@@ -264,6 +264,16 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 			case "justify":
 				mainAlign[id] = string
 				setChildren(id, stack.arrangedSubviews.compactMap(idOf))
+			case "sortable":
+				guard let box = view as? BoxView else { break }
+				if value.isOn, box.sortable == nil {
+					let sortable = Sortable(stack: box)
+					sortable.onReorder = { [unowned self] from, to in onEvent?(id, "reorder", ["from": from, "to": to]) }
+					box.sortable = sortable
+				} else if !value.isOn, let sortable = box.sortable {
+					sortable.detach()
+					box.sortable = nil
+				}
 			case "align":
 				crossAlign[id] = string
 				layoutCrossAxis(id)

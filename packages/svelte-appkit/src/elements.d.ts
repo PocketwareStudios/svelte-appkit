@@ -70,6 +70,14 @@ declare module 'svelte/elements' {
 			/** `#rrggbb` or `#rrggbbaa` */
 			background?: string;
 			radius?: number;
+			/**
+			 * Let the user reorder the children: press and hold one, drag it along the box's axis and drop
+			 * it. The view only moves it while dragging and puts it back; `onreorder` says where it came
+			 * from and was dropped (indices among the children), and the app reorders its own list (see
+			 * `arrayMove` in `svelte-appkit/sortable`). Taps on buttons inside keep working.
+			 */
+			sortable?: boolean;
+			onreorder?: (e: { currentTarget: { from: number; to: number } }) => void;
 		};
 	}
 

@@ -254,6 +254,15 @@ final class UIKitTree: NativeTree {
 			case "justify":
 				stack.justify = value.string
 				applyGrow(stack)
+			case "sortable":
+				if value.isOn, stack.sortable == nil {
+					let sortable = Sortable(stack: stack)
+					sortable.onReorder = { [unowned self] from, to in onEvent?(id, "reorder", ["from": from, "to": to]) }
+					stack.sortable = sortable
+				} else if !value.isOn, let sortable = stack.sortable {
+					sortable.detach()
+					stack.sortable = nil
+				}
 			case "align":
 				crossAlign[id] = value.string
 				applyAlignment(id, stack)

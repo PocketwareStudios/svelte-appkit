@@ -304,6 +304,12 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
                     stack.setPadding(left, top, right, bottom)
                 }
                 "justify" -> stack.justify = value.string
+                "sortable" ->
+                    if (value.isOn) {
+                        if (stack.sortable == null) stack.sortable = Sortable(stack).also { s ->
+                            s.onReorder = { from, to -> onEvent?.invoke(id, "reorder", mapOf("from" to from, "to" to to)) }
+                        }
+                    } else stack.sortable = null
                 "align" -> {
                     stack.align = value.string
                     layoutChildren(stack)
@@ -474,6 +480,15 @@ fun parseHexColor(value: String): Int? {
 /** `box`: a LinearLayout with `gap` (an empty divider between children) and `align`. */
 class BoxLayout(context: Context) : LinearLayout(context) {
     var align: String? = null
+
+    /** `sortable`: drag a child to reorder (see Sortable.kt). */
+    var sortable: Sortable? = null
+
+    override fun onInterceptTouchEvent(ev: android.view.MotionEvent): Boolean =
+        sortable?.intercept(ev) ?: super.onInterceptTouchEvent(ev)
+
+    override fun onTouchEvent(event: android.view.MotionEvent): Boolean =
+        sortable?.touch(event) ?: super.onTouchEvent(event)
 
     var gap = 0
         set(value) {

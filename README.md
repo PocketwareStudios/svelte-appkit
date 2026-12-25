@@ -524,6 +524,7 @@ App.svelte ──► renderer.ts ──batch of ops──► NativeTree.swift �
 | `webview` | `WKWebView` / `android.webkit.WebView` | `src` (a URL), `html` (a page; put `baseUrl` before it), `name`; `onload`, `onerror` (`message`), `onmessage` (`e.currentTarget.data`). Give it `grow` or `height` |
 | `toggle` | `NSSwitch` / `UISwitch`          | `checked`, `disabled`; `onchange` (`e.currentTarget.checked`). Put a `text` next to it as its label |
 | `img`    | layer-backed `NSView` / `UIImageView` | `src` (`data:`, `http(s)://`, `file://`), `alt`, `fit` (`contain`\|`cover`\|`fill`), `radius`; `onload` (`naturalWidth`/`naturalHeight` on `currentTarget`), `onerror` |
+| `box` + `sortable` | `NSStackView` / `UIStackView` / `LinearLayout` | `sortable`; `onreorder` (`e.currentTarget.from`, `.to`): press and hold a child, drag it along the axis, drop it. The view only shows the drag; reorder your own list (`arrayMove`, `dropIndex` in `svelte-appkit/sortable`) and Svelte moves the views. **Never compiled or run** (written without Swift/Kotlin toolchains); try it on a device before relying on it |
 | any      |                                  | `grow` (take the free space along the parent's axis), `width`, `height`                                      |
 
 The root fills the window (or the screen's safe area), so `grow` on the outer box, and then on a `scroll`
