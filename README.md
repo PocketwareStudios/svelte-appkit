@@ -287,6 +287,19 @@ import { openUrl } from 'svelte-appkit/device';
 await openUrl('https://example.com'); // true when the system handled it
 ```
 
+The clipboard and the share sheet are in the same module:
+
+```ts
+import { copyText, readText, shareText } from 'svelte-appkit/device';
+await copyText('ABCD-1234');
+const pasted = await readText();      // string | null
+await shareText('Join us: ABCD-1234'); // the system share sheet (macOS: the share menu)
+```
+
+`shareText` resolves true once shown (on iOS: true only if the user picked a target). iOS may ask the
+user to allow pasting text that came from another app; Android 10+ lets only the app in front read the
+clipboard.
+
 ### Web views
 
 For what needs the DOM (a score renderer such as alphaTab, a karaoke display), a `webview` shows a page and

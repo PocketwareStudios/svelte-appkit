@@ -19,6 +19,23 @@ final class ScreenModule: NativeModule {
 				return reply.reject("bad-url", "openUrl takes an http(s) or mailto: URL")
 			}
 			reply.resolve(NSWorkspace.shared.open(url))
+		case "copyText":
+			guard let text = args.first as? String else { return reply.reject("bad-text", "copyText takes a string") }
+			NSPasteboard.general.clearContents()
+			NSPasteboard.general.setString(text, forType: .string)
+			reply.resolve()
+		case "readText":
+			reply.resolve(NSPasteboard.general.string(forType: .string))
+		case "shareText":
+			guard let text = args.first as? String, !text.isEmpty else { return reply.reject("bad-text", "shareText takes a non-empty string") }
+			DispatchQueue.main.async {
+				guard let view = NSApp.keyWindow?.contentView ?? NSApp.windows.first?.contentView else {
+					return reply.reject("unavailable", "no window to show the share menu in")
+				}
+				// The picker has no completion callback here: it resolves once shown.
+				NSSharingServicePicker(items: [text]).show(relativeTo: NSRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1), of: view, preferredEdge: .minY)
+				reply.resolve(true)
+			}
 		default:
 			reply.reject("unknown-method", "the screen module has no method \"\(method)\"")
 		}

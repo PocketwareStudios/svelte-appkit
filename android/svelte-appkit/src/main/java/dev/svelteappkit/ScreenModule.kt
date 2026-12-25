@@ -34,6 +34,32 @@ internal class ScreenModule : NativeModule {
                     reply.resolve(false)
                 }
             }
+            "copyText" -> {
+                val text = args.optString(0, null) ?: return reply.reject("bad-text", "copyText takes a string")
+                val clipboard = host?.activity?.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                    ?: return reply.reject("unavailable", "no clipboard")
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("text", text))
+                reply.resolve()
+            }
+            "readText" -> {
+                // Android 10+ only lets the app in front read the clipboard: anything else answers null.
+                val clipboard = host?.activity?.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                    ?: return reply.reject("unavailable", "no clipboard")
+                val text = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(host?.activity)?.toString()
+                reply.resolve(text)
+            }
+            "shareText" -> {
+                val text = args.optString(0, "")
+                if (text.isEmpty()) return reply.reject("bad-text", "shareText takes a non-empty string")
+                val activity = host?.activity ?: return reply.reject("unavailable", "no activity")
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(android.content.Intent.EXTRA_TEXT, text)
+                }
+                // The chooser has no result for a plain share: resolves once shown.
+                activity.startActivity(android.content.Intent.createChooser(send, null))
+                reply.resolve(true)
+            }
             else -> reply.reject("unknown-method", "the screen module has no method \"$method\"")
         }
     }
