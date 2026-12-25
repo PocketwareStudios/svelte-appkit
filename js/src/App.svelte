@@ -11,6 +11,7 @@
 	let textSize = $state(15);
 	let savedSize = $state(15); // set on release (onchange), unlike textSize (oninput)
 	let lockCode = $state('2468');
+	let note = $state('');
 	let sortOrder = $state('Newest');
 	let logLines = $state<string[]>([]);
 	// A webview: the page tells the app it is ready, and answers what the app posts to it.
@@ -93,6 +94,11 @@ window.addEventListener('message', function (e) { appkit.postMessage('pong: ' + 
 		<text>Lock code</text>
 		<input type="password" placeholder="Code" value={lockCode} oninput={(e) => (lockCode = e.currentTarget.value)} grow />
 		<text color="secondary">{lockCode.length} digits</text>
+	</box>
+
+	<box gap={4}>
+		<textarea rows={3} placeholder="A note (Return adds a line)" value={note} oninput={(e) => (note = e.currentTarget.value)} />
+		<text color="secondary">{note.length} characters, {note.split('\n').length} lines</text>
 	</box>
 
 	<box direction="row" gap={8} align="center">

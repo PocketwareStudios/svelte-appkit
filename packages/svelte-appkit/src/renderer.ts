@@ -10,7 +10,7 @@
  * - containers: `root` (the window), `box` (a stack: direction, gap, padding, align, ...),
  *   `scroll` (a column inside a native scroll view)
  * - labels: `text`, `button` — their text is all the text nodes inside them, joined
- * - leaves: `input`, `img`, `toggle`, `slider`, `select` (its `options` array crosses as a JSON string)
+ * - leaves: `input`, `textarea`, `img`, `toggle`, `slider`, `select` (its `options` array crosses as a JSON string)
  * Bare text inside a container becomes a native `label`.
  */
 /// <reference path="./style-module.d.ts" />
@@ -62,7 +62,7 @@ export class RNode {
 
 const CONTAINERS = new Set(['root', 'box', 'scroll']);
 const LABELS = new Set(['text', 'button']);
-const LEAVES = new Set(['input', 'img', 'toggle', 'slider', 'select', 'webview']);
+const LEAVES = new Set(['input', 'textarea', 'img', 'toggle', 'slider', 'select', 'webview']);
 const warned = new Set<string>();
 
 /** The native kind of an element: unknown tags become boxes (warned once). */
@@ -138,7 +138,7 @@ function readClass(node: RNode) {
 function styleAttributes(node: RNode): Record<string, unknown> {
 	const kind = nativeKind(node);
 	const style: Record<string, unknown> = { ...node.style };
-	const control = kind === 'button' || kind === 'input';
+	const control = kind === 'button' || kind === 'input' || kind === 'textarea';
 	// Controls without a class of their own keep the system's look.
 	if (kind === 'text' || kind === 'label' || (control && Object.keys(style).length)) {
 		for (let p = node.parent; p; p = p.parent) {

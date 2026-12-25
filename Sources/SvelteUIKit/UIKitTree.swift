@@ -100,6 +100,8 @@ final class UIKitTree: NativeTree {
 				onEvent?(id, "submit", ["value": field.text ?? ""])
 			}, for: .primaryActionTriggered)
 			view = field
+		case "textarea":
+			view = NodeTextArea { [unowned self] value in onEvent?(id, "input", ["value": value]) }
 		default: // box, and unknown tags
 			view = BoxView()
 		}
@@ -315,6 +317,16 @@ final class UIKitTree: NativeTree {
 			case "color": button.textColor = value.string.flatMap(Self.color)
 			default: break
 			}
+		case let area as NodeTextArea:
+			switch name {
+			case "value": area.setFromJS(value.string ?? "")
+			case "placeholder": area.placeholderLabel.text = value.string
+			case "rows": area.rows = max(1, Int(value.number ?? 3))
+			case "disabled": area.isEditable = !value.isOn
+			case "size", "weight": area.font = font(id, name, value)
+			case "color": area.textColor = value.string.flatMap(Self.color) ?? .label
+			default: break
+			}
 		case let field as NodeField:
 			switch name {
 			case "value":
@@ -465,6 +477,7 @@ final class UIKitTree: NativeTree {
 		case let toggle as UISwitch: line += toggle.isOn ? " checked" : " unchecked"
 		case let box as ImageBox: line += " \(box.state)"
 		case let select as NodeSelect: line += " \"\(select.selectedOption ?? "")\""
+		case let area as NodeTextArea: line += " \"\(area.text ?? "")\""
 		case let button as NodeButton: line += " \"\(button.label)\""
 		case let field as UITextField where field.isSecureTextEntry:
 			line += " \"\(String(repeating: "•", count: field.text?.count ?? 0))\" password"
@@ -619,3 +632,52 @@ final class ScrollBox: UIScrollView, PaintedView {
 	required init?(coder: NSCoder) { fatalError("not used") }
 }
 #endif
+
+
+/// `textarea`: several lines of editable text (UITextView). `rows` is the height in lines (it scrolls
+/// past that); Return adds a line. `input` fires on each edit by the user.
+final class NodeTextArea: UITextView, UITextViewDelegate {
+	let placeholderLabel = UILabel()
+	var rows = 3 { didSet { invalidateIntrinsicContentSize() } }
+	private let onInput: (String) -> Void
+	private var fromJS = false
+
+	init(onInput: @escaping (String) -> Void) {
+		self.onInput = onInput
+		super.init(frame: .zero, textContainer: nil)
+		delegate = self
+		font = .preferredFont(forTextStyle: .body)
+		backgroundColor = .secondarySystemBackground
+		layer.cornerRadius = 8
+		textContainerInset = UIEdgeInsets(top: 8, left: 6, bottom: 8, right: 6)
+		placeholderLabel.textColor = .placeholderText
+		placeholderLabel.font = font
+		placeholderLabel.numberOfLines = 0
+		placeholderLabel.translatesAutoresizingMaskIntoConstraints = false
+		addSubview(placeholderLabel)
+		NSLayoutConstraint.activate([
+			placeholderLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 11),
+			placeholderLabel.topAnchor.constraint(equalTo: topAnchor, constant: 8),
+		])
+	}
+
+	required init?(coder: NSCoder) { fatalError("not used") }
+
+	override var intrinsicContentSize: CGSize {
+		let line = (font ?? .preferredFont(forTextStyle: .body)).lineHeight
+		return CGSize(width: UIView.noIntrinsicMetric, height: ceil(line) * CGFloat(rows) + textContainerInset.top + textContainerInset.bottom)
+	}
+
+	func setFromJS(_ value: String) {
+		guard text != value else { return }
+		fromJS = true
+		text = value
+		fromJS = false
+		placeholderLabel.isHidden = !value.isEmpty
+	}
+
+	func textViewDidChange(_ textView: UITextView) {
+		placeholderLabel.isHidden = !textView.text.isEmpty
+		if !fromJS { onInput(textView.text) }
+	}
+}

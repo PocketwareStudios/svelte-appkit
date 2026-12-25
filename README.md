@@ -280,6 +280,13 @@ iOS sets `isIdleTimerDisabled`, macOS holds a display-sleep power assertion, And
 `FLAG_KEEP_SCREEN_ON`. It lasts while the app is in front: a foreground service for background hosting
 on Android is not provided.
 
+The same module opens links (`http`, `https` and `mailto:` only; other schemes are refused):
+
+```ts
+import { openUrl } from 'svelte-appkit/device';
+await openUrl('https://example.com'); // true when the system handled it
+```
+
 ### Web views
 
 For what needs the DOM (a score renderer such as alphaTab, a karaoke display), a `webview` shows a page and
@@ -473,6 +480,7 @@ App.svelte ──► renderer.ts ──batch of ops──► NativeTree.swift �
 | `input`  | `NSTextField` / `UITextField`    | `value`, `placeholder`, `type` (`password` hides the text; `email` gets the email keyboard on iOS/Android); `oninput` (`e.currentTarget.value`), `onsubmit` (Return) |
 | `slider` | `NSSlider` / `UISlider`          | `value`, `min` (0), `max` (100), `step` (values snap to it), `disabled`; `oninput` while dragging, `onchange` on release (`e.currentTarget.value`) |
 | `select` | `NSPopUpButton` / `UIButton` with a `UIMenu` / `Spinner` | `options` (array of strings), `value` (default: the first option), `disabled`; `onchange` (`e.currentTarget.value`) |
+| `textarea` | `NSScrollView` over `NSTextView` / `UITextView` / multi-line `EditText` | `value`, `placeholder`, `rows` (height in lines, default 3; it scrolls past that), `disabled`; `oninput` (`e.currentTarget.value`). Return adds a line |
 | `webview` | `WKWebView` / `android.webkit.WebView` | `src` (a URL), `html` (a page; put `baseUrl` before it), `name`; `onload`, `onerror` (`message`), `onmessage` (`e.currentTarget.data`). Give it `grow` or `height` |
 | `toggle` | `NSSwitch` / `UISwitch`          | `checked`, `disabled`; `onchange` (`e.currentTarget.checked`). Put a `text` next to it as its label |
 | `img`    | layer-backed `NSView` / `UIImageView` | `src` (`data:`, `http(s)://`, `file://`), `alt`, `fit` (`contain`\|`cover`\|`fill`), `radius`; `onload` (`naturalWidth`/`naturalHeight` on `currentTarget`), `onerror` |

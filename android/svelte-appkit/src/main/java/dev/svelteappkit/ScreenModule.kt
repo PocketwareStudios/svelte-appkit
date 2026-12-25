@@ -23,6 +23,17 @@ internal class ScreenModule : NativeModule {
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 reply.resolve()
             }
+            "openUrl" -> {
+                val uri = android.net.Uri.parse(args.optString(0, ""))
+                if (uri.scheme?.lowercase() !in listOf("http", "https", "mailto")) return reply.reject("bad-url", "openUrl takes an http(s) or mailto: URL")
+                val activity = host?.activity ?: return reply.reject("unavailable", "no activity")
+                try {
+                    activity.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri))
+                    reply.resolve(true)
+                } catch (e: android.content.ActivityNotFoundException) {
+                    reply.resolve(false)
+                }
+            }
             else -> reply.reject("unknown-method", "the screen module has no method \"$method\"")
         }
     }

@@ -106,6 +106,9 @@ declare module 'svelte/elements' {
 		radius?: number;
 		grow?: boolean;
 	}
+	// <textarea>: several lines of text. `value`, `placeholder`, `disabled`, `oninput` (each edit);
+	// `rows` is its height in lines (default 3; it scrolls past that). Return adds a line.
+	interface HTMLTextareaAttributes extends NativeLayout {}
 	// <input>: `value`, `placeholder`, `oninput` (each keystroke) and `onsubmit` (Return).
 	// `type`: `password` hides the text (NSSecureTextField cell, isSecureTextEntry, a password
 	// input type), `email` gets the email keyboard on iOS and Android; other types are plain text.

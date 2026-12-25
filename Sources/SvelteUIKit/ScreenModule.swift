@@ -12,6 +12,11 @@ final class ScreenModule: NativeModule {
 		case "keepAwake":
 			UIApplication.shared.isIdleTimerDisabled = (args.first as? Bool) ?? true
 			reply.resolve()
+		case "openUrl":
+			guard let text = args.first as? String, let url = URL(string: text), ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") else {
+				return reply.reject("bad-url", "openUrl takes an http(s) or mailto: URL")
+			}
+			UIApplication.shared.open(url) { reply.resolve($0) }
 		default:
 			reply.reject("unknown-method", "the screen module has no method \"\(method)\"")
 		}

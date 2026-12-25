@@ -11,6 +11,15 @@ import { callNative, hasNativeModule } from './modules';
 /** Is the screen module there (every svelte-appkit host registers it)? */
 export const deviceAvailable = () => hasNativeModule('screen');
 
+/**
+ * Opens an http(s) or mailto: URL in the system's browser (or mail app). Resolves whether something
+ * handled it; false where the host has no screen module. Other schemes are refused.
+ */
+export async function openUrl(url: string): Promise<boolean> {
+	if (!hasNativeModule('screen')) return false;
+	return (await callNative('screen', 'openUrl', url)) === true;
+}
+
 /** Stops (`true`) or allows (`false`) the screen going to sleep. Resolves false where the host has no such module. */
 export async function keepScreenAwake(on = true): Promise<boolean> {
 	if (!hasNativeModule('screen')) return false;

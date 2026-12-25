@@ -1,4 +1,5 @@
 #if os(macOS)
+import AppKit
 import IOKit.pwr_mgt
 import SvelteNativeCore
 
@@ -13,6 +14,11 @@ final class ScreenModule: NativeModule {
 		case "keepAwake":
 			setKeepAwake((args.first as? Bool) ?? true)
 			reply.resolve()
+		case "openUrl":
+			guard let text = args.first as? String, let url = URL(string: text), ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") else {
+				return reply.reject("bad-url", "openUrl takes an http(s) or mailto: URL")
+			}
+			reply.resolve(NSWorkspace.shared.open(url))
 		default:
 			reply.reject("unknown-method", "the screen module has no method \"\(method)\"")
 		}
