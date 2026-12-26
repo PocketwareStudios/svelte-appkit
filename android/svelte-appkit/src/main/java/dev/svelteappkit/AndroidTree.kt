@@ -388,6 +388,11 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
                     stack.setPadding(left, top, right, bottom)
                 }
                 "justify" -> stack.justify = value.string
+                "clickable" -> {
+                    // A box with an `onclick`: a tap that reaches it (a button or field inside takes its own).
+                    stack.setOnClickListener(if (value.isOn) View.OnClickListener { onEvent?.invoke(id, "click", emptyMap()) } else null)
+                    stack.isClickable = value.isOn
+                }
                 "sortable" ->
                     if (value.isOn) {
                         if (stack.sortable == null) stack.sortable = Sortable(stack).also { s ->

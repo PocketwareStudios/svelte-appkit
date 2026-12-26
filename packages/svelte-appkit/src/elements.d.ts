@@ -89,6 +89,8 @@ declare module 'svelte/elements' {
 			radius?: number;
 		};
 		box: NativeLayout & NativeClass & {
+			/** The box is tappable (a tap on a button or an input inside it still goes to that): an icon and a label as one button, a card. */
+			onclick?: (e: { currentTarget: unknown }) => void;
 			children?: import('svelte').Snippet;
 			/** `column` (default) or `row` */
 			direction?: 'row' | 'column';
