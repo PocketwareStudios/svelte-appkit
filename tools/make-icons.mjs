@@ -16,7 +16,7 @@ smile send paperclip image pencil trash-2 check plus minus chevron-down chevron-
 arrow-right play pause square skip-back skip-forward mic volume-2 sun moon search bell ellipsis ellipsis-vertical info copy
 share-2 clock map-pin circle-check circle-x rotate-ccw refresh-cw eye eye-off lock mail link external-link download upload
 star heart thumbs-up circle-help triangle-alert house list-music file-text drum guitar piano save
-crown scroll-text file-x shuffle
+crown scroll-text file-x shuffle rotate-cw sliders-horizontal circle-arrow-left flag metronome
 `.split(/\s+/).filter(Boolean);
 
 const SIZE = 96; // px: crisp up to 32 pt at 3x

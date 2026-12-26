@@ -40,6 +40,11 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 	private var fillConstraints: [Int: NSLayoutConstraint] = [:]
 	/// The constraints keeping a child that doesn't fill inside its stack's padding, across its axis, by child id.
 	private var insideConstraints: [Int: [NSLayoutConstraint]] = [:]
+	/// By stack: the equal shares of its growing children (see shareGrowth).
+	private var growthConstraints: [Int: [NSLayoutConstraint]] = [:]
+	/// How hard an element holds on to its natural size on each axis (see hugChildren).
+	private struct Hug: Equatable { var horizontal: Float = 250, vertical: Float = 250 }
+	private var hugs: [Int: Hug] = [:]
 	/// A scroll's constraint tying its document to the clip view across the scrolling axis (the width
 	/// of a vertical scroll, the height of a horizontal one).
 	private var scrollExtents: [Int: NSLayoutConstraint] = [:]
@@ -184,6 +189,8 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		mainAlign[id] = nil
 		fillConstraints[id] = nil
 		insideConstraints[id] = nil
+		growthConstraints[id] = nil
+		hugs[id] = nil
 		maxWidths[id] = nil
 		maxConstraints.removeValue(forKey: id)?.isActive = false
 		scrollExtents[id] = nil
@@ -212,21 +219,7 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 			}
 			for view in wanted { stack.addArrangedSubview(view) }
 		}
-		// `grow`: lowest hugging along the stack's axis, so the element takes the free space. The
-		// stack then has to fill (gravity areas would keep every child at its natural size). Its
-		// siblings then hug harder than the default (250): what a growing child holds can pull at
-		// 250 too (a scroll's labels, stretched to its width), and the free space went to a sibling.
-		let axis: NSLayoutConstraint.Orientation = stack.orientation == .horizontal ? .horizontal : .vertical
 		let anyGrows = ids.contains { grows.contains($0) }
-		for childId in ids {
-			guard let view = views[childId] else { continue }
-			let grows = grows.contains(childId)
-			let priority: NSLayoutConstraint.Priority = grows ? .init(1) : anyGrows ? .init(300) : .init(250)
-			view.setContentHuggingPriority(priority, for: axis)
-			// A nested stack hugs its content by its own priority, not by content hugging: without
-			// this, `grow` on a box does nothing, and a box that doesn't grow can still stretch.
-			(view as? NSStackView)?.setHuggingPriority(grows ? priority : anyGrows ? .init(300) : .init(260), for: axis)
-		}
 		let justify = mainAlign[id]
 		stack.distribution = anyGrows ? .fill : justify == "between" ? .equalSpacing : .gravityAreas
 		if !anyGrows, justify != "between" {
@@ -237,7 +230,54 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 				stack.setViews(wanted, in: gravity)
 			}
 		}
+		shareGrowth(id)
 		layoutCrossAxis(id)
+	}
+
+	/// Growing siblings take equal shares; without this AppKit gives all the free space to one of them. Above
+	/// their hugging (1), below everything else: a sibling that needs more for its content still gets it.
+	private func shareGrowth(_ id: Int) {
+		NSLayoutConstraint.deactivate(growthConstraints.removeValue(forKey: id) ?? [])
+		guard let stack = stack(for: id) else { return }
+		let growing = stack.arrangedSubviews.filter { idOf($0).map(grows.contains) ?? false }
+		guard growing.count > 1, let first = growing.first else { return }
+		let shares = growing.dropFirst().map { view in
+			stack.orientation == .horizontal ? view.widthAnchor.constraint(equalTo: first.widthAnchor) : view.heightAnchor.constraint(equalTo: first.heightAnchor)
+		}
+		for share in shares { share.priority = .init(2) }
+		NSLayoutConstraint.activate(shares)
+		growthConstraints[id] = shares
+	}
+
+	/// How hard each child holds on to its natural size, along the stack and across it.
+	///
+	/// A box only hugs its content: when that content gives way first, both are stretched. So a child holds
+	/// harder than its box (on a tie it may stretch), and what fills a box that grows gives way like that box does.
+	private func hugChildren(_ id: Int) {
+		guard let stack = stack(for: id) else { return }
+		let horizontal = stack.orientation == .horizontal
+		let own = stack === views[id] ? hugs[id] ?? Hug() : Hug() // a scroll's column doesn't follow the scroll
+		let children = stack.arrangedSubviews.compactMap { view in idOf(view).map { ($0, view) } }
+		let anyGrows = children.contains { grows.contains($0.0) }
+		let fill = crossAlign[id] == "fill" || (crossAlign[id] == nil && !horizontal)
+		for (childId, view) in children {
+			let nested = view as? NSStackView
+			// `grow`: the lowest, so it takes the free space. Its siblings hold harder than the default (250),
+			// which what a growing child holds can pull at too (a scroll's labels).
+			let along: Float = grows.contains(childId) ? 1 : max(anyGrows ? 300 : nested != nil ? 260 : 250, (horizontal ? own.horizontal : own.vertical) + 1)
+			// Not filling: a leaf above a stack (on a tie the child was stretched, its text at the top).
+			let ownAcross = horizontal ? own.vertical : own.horizontal
+			let across = fill ? ownAcross : max(400, ownAcross + 1) + (nested != nil ? 0 : 10)
+			let hug = horizontal ? Hug(horizontal: along, vertical: across) : Hug(horizontal: across, vertical: along)
+			view.setContentHuggingPriority(.init(hug.horizontal), for: .horizontal)
+			view.setContentHuggingPriority(.init(hug.vertical), for: .vertical)
+			// A nested stack hugs its content by its own priority, not by content hugging.
+			nested?.setHuggingPriority(.init(hug.horizontal), for: .horizontal)
+			nested?.setHuggingPriority(.init(hug.vertical), for: .vertical)
+			guard hugs[childId] != hug else { continue }
+			hugs[childId] = hug
+			if nested != nil { hugChildren(childId) }
+		}
 	}
 
 	/// Puts an overlay's scrim and panel on the window's content view, above the app, and places the panel.
@@ -290,11 +330,7 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 			NSLayoutConstraint.deactivate(insideConstraints.removeValue(forKey: childId) ?? [])
 			guard fill else {
 				// NSStackView pulls its edges to its children by its hugging alone: the padding was lost and small
-				// children were stretched. A child keeps its own size, and the padding stays around it.
-				let cross: NSLayoutConstraint.Orientation = horizontal ? .vertical : .horizontal
-				// Above a stack's own (400 at most): on a tie the child was stretched, its text at the top.
-				child.setContentHuggingPriority(.init(410), for: cross)
-				(child as? NSStackView)?.setHuggingPriority(.init(400), for: cross)
+				// children were stretched. A child keeps its own size (hugChildren), and the padding stays around it.
 				let inside = horizontal
 					? [child.topAnchor.constraint(greaterThanOrEqualTo: stack.topAnchor, constant: insets.top),
 					   child.bottomAnchor.constraint(lessThanOrEqualTo: stack.bottomAnchor, constant: -insets.bottom)]
@@ -313,6 +349,7 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 			constraint.isActive = true
 			fillConstraints[childId] = constraint
 		}
+		hugChildren(id)
 	}
 
 	func setAttribute(_ id: Int, _ name: String, _ value: AttributeValue) {
