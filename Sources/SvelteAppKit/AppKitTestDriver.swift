@@ -80,7 +80,8 @@ final class AppKitTestDriver: SelfTestDriver {
 		}
 	}
 
-	private var scrollView: NSScrollView? { controls(NSScrollView.self).first }
+	/// The first scroll view that isn't a textarea's own.
+	private var scrollView: NSScrollView? { controls(NSScrollView.self).first { !($0.documentView is NSTextView) } }
 
 	func scrollMetrics() -> (visible: Double, content: Double)? {
 		guard let scroll = scrollView, let column = scroll.documentView else { return nil }

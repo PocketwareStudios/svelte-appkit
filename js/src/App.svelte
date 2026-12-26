@@ -112,9 +112,6 @@ window.addEventListener('message', function (e) { appkit.postMessage('pong: ' + 
 			onchange={(e) => (savedSize = e.currentTarget.value)}
 			grow
 		/>
-	</box>
-
-	<box direction="row" gap={8} align="center">
 		<text>Sorted: {sortOrder}</text>
 		<select options={['Newest', 'Oldest']} value={sortOrder} onchange={(e) => (sortOrder = e.currentTarget.value)} />
 	</box>
