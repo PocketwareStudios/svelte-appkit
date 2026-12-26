@@ -18,6 +18,7 @@ import SvelteNativeCore
 /// - `img`: ImageBox (layer-backed) — src, alt, fit, radius, width, height; fires `load` and `error`
 /// - `webview`: NodeWebView (WKWebView) — src, html, baseUrl, command; fires `load`, `error`, `message`
 /// - `select`: NodeSelect (NSPopUpButton) — options (JSON array of strings), value, disabled; fires `change` (`value`)
+/// - `overlay`: a BoxView above the window's content, over a ScrimView — edge, x, y, scrim; fires `close` (the scrim was clicked)
 /// - `label`: bare text inside a box
 ///
 /// With a styling engine, `class` adds the attributes of NativeStyle (packages/svelte-appkit/src/style.d.ts):
@@ -38,6 +39,13 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 	/// of a vertical scroll, the height of a horizontal one).
 	private var scrollExtents: [Int: NSLayoutConstraint] = [:]
 	private var ids: [ObjectIdentifier: Int] = [:]
+	/// The `overlay` panels (their views are in `views`; they hang on the window's content view, not in a stack), each with its
+	/// scrim, edge and offsets, and the constraints that place it.
+	private var overlayIds: Set<Int> = []
+	private var scrims: [Int: ScrimView] = [:]
+	private var overlayEdge: [Int: String] = [:]
+	private var overlayOffset: [Int: (x: CGFloat, y: CGFloat)] = [:]
+	private var overlayConstraints: [Int: [NSLayoutConstraint]] = [:]
 	/// Set by main.swift once the JS runtime exists (events go back through it).
 	var onEvent: ((Int, String, [String: Any]) -> Void)?
 
@@ -84,6 +92,16 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 			stack.orientation = .vertical
 			stack.spacing = 0
 			view = stack
+		case "overlay":
+			let panel = BoxView()
+			panel.orientation = .vertical
+			panel.spacing = 0
+			let scrim = ScrimView()
+			scrim.translatesAutoresizingMaskIntoConstraints = false
+			scrim.onClick = { [unowned self] in onEvent?(id, "close", [:]) }
+			overlayIds.insert(id)
+			scrims[id] = scrim
+			view = panel
 		case "text", "label":
 			let label = NodeLabel(wrappingLabelWithString: "")
 			label.isSelectable = false
@@ -141,6 +159,12 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 
 	func release(_ id: Int) {
 		guard let view = views.removeValue(forKey: id) else { return }
+		if overlayIds.remove(id) != nil {
+			scrims.removeValue(forKey: id)?.removeFromSuperview()
+			overlayEdge[id] = nil
+			overlayOffset[id] = nil
+			overlayConstraints[id] = nil
+		}
 		if let column = (view as? NSScrollView)?.documentView { ids[ObjectIdentifier(column)] = nil }
 		if let stack = view.superview as? NSStackView { stack.removeArrangedSubview(view) }
 		view.removeFromSuperview()
@@ -162,8 +186,11 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		}
 	}
 
-	func setChildren(_ id: Int, _ ids: [Int]) {
+	func setChildren(_ id: Int, _ allIds: [Int]) {
 		guard let stack = stack(for: id) else { return }
+		// An overlay child is not laid out in its parent: it hangs on the window's content, above everything.
+		let ids = allIds.filter { !overlayIds.contains($0) }
+		for overlay in allIds where overlayIds.contains(overlay) { attachOverlay(overlay) }
 		let wanted = ids.compactMap { views[$0] }
 		if stack.arrangedSubviews != wanted {
 			for view in stack.arrangedSubviews {
@@ -196,6 +223,33 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		layoutCrossAxis(id)
 	}
 
+	/// Puts an overlay's scrim and panel on the window's content view, above the app, and places the panel.
+	private func attachOverlay(_ id: Int) {
+		guard let panel = views[id], let scrim = scrims[id], let host = views[0]?.superview else { return }
+		if panel.superview !== host {
+			scrim.removeFromSuperview()
+			panel.removeFromSuperview()
+			host.addSubview(scrim)
+			host.addSubview(panel)
+			NSLayoutConstraint.activate([
+				scrim.topAnchor.constraint(equalTo: host.topAnchor),
+				scrim.bottomAnchor.constraint(equalTo: host.bottomAnchor),
+				scrim.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+				scrim.trailingAnchor.constraint(equalTo: host.trailingAnchor)
+			])
+		}
+		placeOverlay(id)
+	}
+
+	private func placeOverlay(_ id: Int) {
+		guard let panel = views[id], let host = panel.superview, overlayIds.contains(id) else { return }
+		NSLayoutConstraint.deactivate(overlayConstraints[id] ?? [])
+		let offset = overlayOffset[id] ?? (x: 0, y: 0)
+		let placed = OverlayPlacement.constraints(panel: panel, host: host, edge: overlayEdge[id] ?? "center", x: offset.x, y: offset.y)
+		NSLayoutConstraint.activate(placed)
+		overlayConstraints[id] = placed
+	}
+
 	/// NSStackView has no "fill" alignment: children that fill the cross axis (the default in a
 	/// column, `align="fill"` in a row) get a constraint to the stack's size, minus its padding.
 	private func layoutCrossAxis(_ id: Int) {
@@ -222,6 +276,25 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		guard let view = views[id] else { return }
 		let number = value.number
 		let string = value.string
+
+		if overlayIds.contains(id) {
+			switch name {
+			case "edge":
+				overlayEdge[id] = string
+				placeOverlay(id)
+				return
+			case "x", "y":
+				var offset = overlayOffset[id] ?? (x: 0, y: 0)
+				if name == "x" { offset.x = CGFloat(number ?? 0) } else { offset.y = CGFloat(number ?? 0) }
+				overlayOffset[id] = offset
+				placeOverlay(id)
+				return
+			case "scrim":
+				scrims[id]?.color = string == "none" ? nil : string.flatMap(Self.color) ?? NSColor.black.withAlphaComponent(0.4)
+				return
+			default: break
+			}
+		}
 
 		switch name {
 		case "grow":

@@ -17,6 +17,7 @@ import UIKit
 /// - `slider`: UISlider — value, min, max, step, disabled; fires `input` (dragging) and `change` (released)
 /// - `toggle`: UISwitch — checked, disabled; fires `change` (`checked`)
 /// - `img`: UIImageView — src, alt, fit, radius, width, height; fires `load` and `error`
+/// - `overlay`: a BoxView above the app's content, over a ScrimView — edge, x, y, scrim; fires `close` (the scrim was tapped)
 /// - any: grow, width, height
 ///
 /// With a styling engine, `class` adds the attributes of NativeStyle (packages/svelte-appkit/src/style.d.ts):
@@ -27,6 +28,13 @@ final class UIKitTree: NativeTree {
 	private var kinds: [Int: String] = [:]
 	private var ids: [ObjectIdentifier: Int] = [:]
 	private var grows: Set<Int> = []
+	/// The `overlay` panels (their views are in `views`; they hang on the app's content view, not in a stack), each with its
+	/// scrim, edge and offsets, and the constraints that place it.
+	private var overlayIds: Set<Int> = []
+	private var scrims: [Int: ScrimView] = [:]
+	private var overlayEdge: [Int: String] = [:]
+	private var overlayOffset: [Int: (x: CGFloat, y: CGFloat)] = [:]
+	private var overlayConstraints: [Int: [NSLayoutConstraint]] = [:]
 	/// Each non-growing stack child's weak "fit your content" size constraint (see applyGrow).
 	private var fits: [ObjectIdentifier: NSLayoutConstraint] = [:]
 	private var crossAlign: [Int: String] = [:]
@@ -102,6 +110,13 @@ final class UIKitTree: NativeTree {
 			view = field
 		case "textarea":
 			view = NodeTextArea { [unowned self] value in onEvent?(id, "input", ["value": value]) }
+		case "overlay":
+			let scrim = ScrimView()
+			scrim.translatesAutoresizingMaskIntoConstraints = false
+			scrim.onTap = { [unowned self] in onEvent?(id, "close", [:]) }
+			overlayIds.insert(id)
+			scrims[id] = scrim
+			view = BoxView()
 		default: // box, and unknown tags
 			view = BoxView()
 		}
@@ -113,6 +128,12 @@ final class UIKitTree: NativeTree {
 
 	func release(_ id: Int) {
 		guard let view = views.removeValue(forKey: id) else { return }
+		if overlayIds.remove(id) != nil {
+			scrims.removeValue(forKey: id)?.removeFromSuperview()
+			overlayEdge[id] = nil
+			overlayOffset[id] = nil
+			overlayConstraints[id] = nil
+		}
 		if let scroll = view as? ScrollBox { ids[ObjectIdentifier(scroll.column)] = nil }
 		view.removeFromSuperview() // also removes it from a stack's arranged subviews
 		ids[ObjectIdentifier(view)] = nil
@@ -132,8 +153,11 @@ final class UIKitTree: NativeTree {
 		}
 	}
 
-	func setChildren(_ id: Int, _ children: [Int]) {
+	func setChildren(_ id: Int, _ allChildren: [Int]) {
 		guard let stack = stack(for: id) else { return }
+		// An overlay child is not laid out in its parent: it hangs on the app's content, above everything.
+		let children = allChildren.filter { !overlayIds.contains($0) }
+		for overlay in allChildren where overlayIds.contains(overlay) { attachOverlay(overlay) }
 		let wanted = children.compactMap { views[$0] }
 		if stack.arrangedSubviews.filter({ !($0 is Spacer) }) != wanted {
 			for view in stack.arrangedSubviews { view.removeFromSuperview() }
@@ -141,6 +165,33 @@ final class UIKitTree: NativeTree {
 		}
 		applyGrow(stack)
 		if id == 0 { paintScreen() }
+	}
+
+	/// Puts an overlay's scrim and panel on the app's content view, above everything, and places the panel.
+	private func attachOverlay(_ id: Int) {
+		guard let panel = views[id], let scrim = scrims[id], let host = views[0]?.superview else { return }
+		if panel.superview !== host {
+			scrim.removeFromSuperview()
+			panel.removeFromSuperview()
+			host.addSubview(scrim)
+			host.addSubview(panel)
+			NSLayoutConstraint.activate([
+				scrim.topAnchor.constraint(equalTo: host.topAnchor),
+				scrim.bottomAnchor.constraint(equalTo: host.bottomAnchor),
+				scrim.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+				scrim.trailingAnchor.constraint(equalTo: host.trailingAnchor)
+			])
+		}
+		placeOverlay(id)
+	}
+
+	private func placeOverlay(_ id: Int) {
+		guard let panel = views[id], let host = panel.superview, overlayIds.contains(id) else { return }
+		NSLayoutConstraint.deactivate(overlayConstraints[id] ?? [])
+		let offset = overlayOffset[id] ?? (x: 0, y: 0)
+		let placed = OverlayPlacement.constraints(panel: panel, host: host, edge: overlayEdge[id] ?? "center", x: offset.x, y: offset.y)
+		NSLayoutConstraint.activate(placed)
+		overlayConstraints[id] = placed
 	}
 
 	/// The outer box stops at the safe area: its background continues behind the bars.
@@ -212,6 +263,24 @@ final class UIKitTree: NativeTree {
 
 	func setAttribute(_ id: Int, _ name: String, _ value: AttributeValue) {
 		guard let view = views[id] else { return }
+		if overlayIds.contains(id) {
+			switch name {
+			case "edge":
+				overlayEdge[id] = value.string
+				placeOverlay(id)
+				return
+			case "x", "y":
+				var offset = overlayOffset[id] ?? (x: 0, y: 0)
+				if name == "x" { offset.x = CGFloat(value.number ?? 0) } else { offset.y = CGFloat(value.number ?? 0) }
+				overlayOffset[id] = offset
+				placeOverlay(id)
+				return
+			case "scrim":
+				scrims[id]?.color = value.string == "none" ? nil : value.string.flatMap(Self.color) ?? UIColor.black.withAlphaComponent(0.4)
+				return
+			default: break
+			}
+		}
 		switch name {
 		case "grow":
 			if value.isOn { grows.insert(id) } else { grows.remove(id) }

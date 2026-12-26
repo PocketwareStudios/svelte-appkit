@@ -3,6 +3,7 @@ package dev.svelteappkit
 import android.app.Activity
 import android.view.ViewGroup
 import android.view.WindowInsets
+import android.widget.FrameLayout
 import java.io.File
 
 /**
@@ -13,7 +14,7 @@ import java.io.File
  *     setContentView(host.view)
  *     host.loadAsset("app.js")
  *
- * The root `box` fills [view], so `grow` can use the height. With [fitSystemWindows], [view] pads
+ * The root `box` fills [view], so `grow` can use the height; `overlay` panels are added to [view] above it. With [fitSystemWindows], [view] pads
  * itself by the system bars, display cutout and keyboard.
  */
 class SvelteHost(private val activity: Activity, fitSystemWindows: Boolean = true) {
@@ -33,7 +34,11 @@ class SvelteHost(private val activity: Activity, fitSystemWindows: Boolean = tru
                 WindowInsets.CONSUMED
             }
         }
-        view = root
+        // The root box, with room above it for the `overlay` panels (menus, drawers)
+        val frame = FrameLayout(activity)
+        frame.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        frame.addView(root)
+        view = frame
         tree = AndroidTree(activity, root)
         runtime = JSRuntime(activity.applicationContext, tree)
         runtime.modules.activity = activity
