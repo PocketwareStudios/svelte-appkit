@@ -164,6 +164,7 @@ const steps: [name: string, action: () => Promise<void> | void, check: (step: Ch
 	// An overlay: a drawer over the window's content, listed after the app's own views, `width` wide, with working buttons.
 	['17-drawer-open', () => click('Open drawer'), (c) => {
 		c.expect('<overlay> '); c.expect('"Drawer open"'); c.expect('"Close drawer"');
+		c.expect('loaded 96×96'); // the tinted icon decoded natively (it is the only 96×96 image)
 		c.ok(/<overlay> \[\d+,\d+ 200×\d+\]/.test(test<string>('tree')), 'the drawer is not 200 wide');
 		c.ok(test('visible', 'Drawer open'), 'drawer text not on screen');
 	}],
