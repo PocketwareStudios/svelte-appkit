@@ -59,6 +59,35 @@ declare module 'svelte/elements' {
 			/** once, when released */
 			onchange?: (e: { currentTarget: { value: number } }) => void;
 		};
+		/**
+		 * A panel drawn above the rest of the window, over a scrim: a popup menu, a side drawer, a sheet,
+		 * a dialog. Mount it when it is open (`{#if open}`) and unmount it to close it. Its children lay
+		 * out like a `box`'s (`direction`, `gap`, `padding`, `align`, `background`, `radius`, `width`,
+		 * `height`). It is not part of its parent's layout: put it anywhere in the tree.
+		 */
+		overlay: NativeLayout & NativeClass & {
+			children?: import('svelte').Snippet;
+			/**
+			 * Where the panel sits in the window (default `center`): `left` / `right` (a drawer: the full
+			 * height, `width` wide), `top` / `bottom` (the full width, as high as its content or `height`),
+			 * `center`, or `top-left` / `top-right` (a popup menu: `x` from the side and `y` from the top).
+			 */
+			edge?: 'left' | 'right' | 'top' | 'bottom' | 'center' | 'top-left' | 'top-right';
+			/** distance from the window's side (`top-left` / `top-right`) */
+			x?: number;
+			/** distance from the window's top (`top-left` / `top-right`) */
+			y?: number;
+			/** the color behind the panel (`#rrggbb` or `#rrggbbaa`; default a dark veil; `none`: invisible) */
+			scrim?: string;
+			/** the scrim was tapped (or clicked): close the overlay */
+			onclose?: () => void;
+			direction?: 'row' | 'column';
+			gap?: number;
+			padding?: number;
+			align?: 'start' | 'center' | 'end' | 'fill';
+			background?: string;
+			radius?: number;
+		};
 		box: NativeLayout & NativeClass & {
 			children?: import('svelte').Snippet;
 			/** `column` (default) or `row` */

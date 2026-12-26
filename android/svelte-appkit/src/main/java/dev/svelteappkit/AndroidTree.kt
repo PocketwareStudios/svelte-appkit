@@ -47,6 +47,7 @@ import kotlin.math.roundToInt
  * - `root` (id 0) and `box`: [BoxLayout] (a LinearLayout); `grow` is the child's layout weight
  * - `scroll`: [ScrollBox], a ScrollView around a column (`direction="row"`: a HorizontalScrollView)
  * - `text` / `label`: TextView; `button`: Button; `input`: EditText
+ * - `overlay`: a [BoxLayout] on the frame above the root, over a [ScrimView] (edge, x, y, scrim; fires `close`)
  * - `select`: [NodeSelect] (Spinner); `slider`: [NodeSlider] (SeekBar); `toggle`: [NodeSwitch] (Switch); `img`: [ImageBox] (ImageView)
  *
  * With a styling engine, `class` adds the attributes of NativeStyle (packages/svelte-appkit/src/style.d.ts):
@@ -63,6 +64,13 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
     private val heights = HashMap<Int, Int>()
     private val paints = HashMap<Int, Paint>()
 
+    /** The `overlay` panels (in [views], but on the root's parent frame, not in a stack), with their scrim, edge and offsets. */
+    private val overlayIds = HashSet<Int>()
+    private val scrims = HashMap<Int, ScrimView>()
+    private val overlayEdge = HashMap<Int, String>()
+    private val overlayX = HashMap<Int, Double>()
+    private val overlayY = HashMap<Int, Double>()
+
     /** Set once the JS runtime exists (events go back through it). */
     var onEvent: ((Int, String, Map<String, Any?>) -> Unit)? = null
 
@@ -71,6 +79,8 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
         kinds[0] = "root"
         ids[root] = 0
         root.onThemeChange = ::applyTheme
+        // The panels keep clear of the system bars the root pads itself by
+        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> for (id in overlayIds) placeOverlay(id) }
     }
 
     /**
@@ -176,6 +186,11 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
                     true
                 }
             }
+            "overlay" -> {
+                scrims[id] = ScrimView(context).also { it.onTap = { onEvent?.invoke(id, "close", emptyMap()) } }
+                overlayIds.add(id)
+                BoxLayout(context)
+            }
             else -> BoxLayout(context) // box, and unknown tags
         }
         views[id] = view
@@ -186,6 +201,12 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
 
     private fun release(id: Int) {
         val view = views.remove(id) ?: return
+        if (overlayIds.remove(id)) {
+            scrims.remove(id)?.let { (it.parent as? ViewGroup)?.removeView(it) }
+            overlayEdge.remove(id)
+            overlayX.remove(id)
+            overlayY.remove(id)
+        }
         (view as? ScrollBox)?.let { ids.remove(it.column) }
         (view.parent as? ViewGroup)?.removeView(view)
         ids.remove(view)
@@ -200,8 +221,11 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
         (views[id] as? TextView)?.let { if (it !is EditText) it.text = text }
     }
 
-    private fun setChildren(id: Int, children: List<Int>) {
+    private fun setChildren(id: Int, allChildren: List<Int>) {
         val stack = stack(id) ?: return
+        // An overlay child is not laid out in its parent: it sits on the frame above the root.
+        val children = allChildren.filter { it !in overlayIds }
+        for (overlay in allChildren) if (overlay in overlayIds) attachOverlay(overlay)
         val wanted = children.mapNotNull { views[it] }
         val current = (0 until stack.childCount).map { stack.getChildAt(it) }
         if (current != wanted) {
@@ -254,12 +278,71 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
         }
     }
 
+    /** Puts an overlay's scrim and panel on the frame above the root and places the panel. */
+    private fun attachOverlay(id: Int) {
+        val panel = views[id] ?: return
+        val scrim = scrims[id] ?: return
+        val frame = root.parent as? FrameLayout ?: return
+        if (panel.parent !== frame) {
+            (scrim.parent as? ViewGroup)?.removeView(scrim)
+            (panel.parent as? ViewGroup)?.removeView(panel)
+            frame.addView(scrim, FrameLayout.LayoutParams(MATCH, MATCH))
+            frame.addView(panel)
+        }
+        placeOverlay(id)
+    }
+
+    /** The panel's size and place from its edge: a drawer (left, right), a bar (top, bottom), a corner popup or the middle. */
+    private fun placeOverlay(id: Int) {
+        val panel = views[id] ?: return
+        if (panel.parent !is FrameLayout) return
+        val width = widths[id]
+        val height = heights[id]
+        val x = dp(overlayX[id] ?: 0.0)
+        val y = dp(overlayY[id] ?: 0.0)
+        val lp = when (overlayEdge[id]) {
+            "left" -> FrameLayout.LayoutParams(width ?: WRAP, height ?: MATCH, Gravity.START or Gravity.TOP)
+            "right" -> FrameLayout.LayoutParams(width ?: WRAP, height ?: MATCH, Gravity.END or Gravity.TOP)
+            "top" -> FrameLayout.LayoutParams(width ?: MATCH, height ?: WRAP, Gravity.TOP)
+            "bottom" -> FrameLayout.LayoutParams(width ?: MATCH, height ?: WRAP, Gravity.BOTTOM)
+            "top-left" -> FrameLayout.LayoutParams(width ?: WRAP, height ?: WRAP, Gravity.TOP or Gravity.START)
+            "top-right" -> FrameLayout.LayoutParams(width ?: WRAP, height ?: WRAP, Gravity.TOP or Gravity.END)
+            else -> FrameLayout.LayoutParams(width ?: WRAP, height ?: WRAP, Gravity.CENTER)
+        }
+        // The system bars: the root pads itself by them, so the panels keep clear of them too
+        val corner = overlayEdge[id] == "top-left" || overlayEdge[id] == "top-right"
+        lp.setMargins(
+            root.paddingLeft + if (overlayEdge[id] == "top-left") x else 0,
+            root.paddingTop + if (corner) y else 0,
+            root.paddingRight + if (overlayEdge[id] == "top-right") x else 0,
+            root.paddingBottom
+        )
+        panel.layoutParams = lp
+    }
+
     private fun relayoutParent(view: View) {
         (view.parent as? BoxLayout)?.let { layoutChildren(it) }
     }
 
     private fun setAttribute(id: Int, name: String, value: AttrValue) {
         val view = views[id] ?: return
+        if (id in overlayIds) {
+            when (name) {
+                "edge" -> return run { overlayEdge[id] = value.string ?: "center"; placeOverlay(id) }
+                "x" -> return run { overlayX[id] = value.number ?: 0.0; placeOverlay(id) }
+                "y" -> return run { overlayY[id] = value.number ?: 0.0; placeOverlay(id) }
+                "scrim" -> return run {
+                    val color = value.string
+                    scrims[id]?.setBackgroundColor(if (color == "none") android.graphics.Color.TRANSPARENT else color?.let { context.resolveColor(it) } ?: ScrimView.DEFAULT)
+                }
+                "width", "height" -> {
+                    val map = if (name == "width") widths else heights
+                    val n = value.number
+                    if (n == null) map.remove(id) else map[id] = dp(n)
+                    return placeOverlay(id)
+                }
+            }
+        }
         when (name) {
             "grow" -> {
                 if (value.isOn) grows.add(id) else grows.remove(id)

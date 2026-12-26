@@ -8,7 +8,7 @@
  *
  * Element kinds (see NativeTree in Sources/SvelteNativeCore/NativeOps.swift):
  * - containers: `root` (the window), `box` (a stack: direction, gap, padding, align, ...),
- *   `scroll` (a column inside a native scroll view)
+ *   `scroll` (a column inside a native scroll view), `overlay` (a box drawn above the window's content: a menu or a drawer)
  * - labels: `text`, `button` — their text is all the text nodes inside them, joined
  * - leaves: `input`, `textarea`, `img`, `toggle`, `slider`, `select` (its `options` array crosses as a JSON string)
  * Bare text inside a container becomes a native `label`.
@@ -60,7 +60,7 @@ export class RNode {
 	}
 }
 
-const CONTAINERS = new Set(['root', 'box', 'scroll']);
+const CONTAINERS = new Set(['root', 'box', 'scroll', 'overlay']);
 const LABELS = new Set(['text', 'button']);
 const LEAVES = new Set(['input', 'textarea', 'img', 'toggle', 'slider', 'select', 'webview']);
 const warned = new Set<string>();
