@@ -29,7 +29,7 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 	private var kinds: [Int: String] = [:]
 	private var grows: Set<Int> = []
 	private var sizeConstraints: [Int: [String: NSLayoutConstraint]] = [:]
-	/// `maxWidth` of each box, and its "at most this wide" constraint (a child of a column: centered when the column is wider).
+	/// `maxwidth` of each box, and its "at most this wide" constraint (a child of a column: centered when the column is wider).
 	private var maxWidths: [Int: Double] = [:]
 	private var maxConstraints: [Int: NSLayoutConstraint] = [:]
 	/// `align` of each box (nil: fill for columns, center for rows).
@@ -319,7 +319,7 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		case "width", "height":
 			setSize(id, view, name, number)
 			return
-		case "maxWidth":
+		case "maxwidth":
 			maxWidths[id] = number
 			if let parent = view.superview as? NSStackView, let parentId = idOf(parent) { layoutCrossAxis(parentId) }
 			return

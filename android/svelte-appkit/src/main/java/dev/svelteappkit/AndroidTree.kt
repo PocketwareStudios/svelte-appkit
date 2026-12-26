@@ -62,7 +62,7 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
     private val grows = HashSet<Int>()
     private val widths = HashMap<Int, Int>()
     private val heights = HashMap<Int, Int>()
-    /** `maxWidth` of each box, in px (a child of a column: at most this wide, centered when the column is wider). */
+    /** `maxwidth` of each box, in px (a child of a column: at most this wide, centered when the column is wider). */
     private val maxWidths = HashMap<Int, Int>()
     private val paints = HashMap<Int, Paint>()
 
@@ -361,7 +361,7 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
                 if (n == null) map.remove(id) else map[id] = dp(n)
                 return relayoutParent(view)
             }
-            "maxWidth" -> {
+            "maxwidth" -> {
                 val n = value.number
                 if (n == null) maxWidths.remove(id) else maxWidths[id] = dp(n)
                 return relayoutParent(view)

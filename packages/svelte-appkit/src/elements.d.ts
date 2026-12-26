@@ -16,7 +16,7 @@ declare module 'svelte/elements' {
 		grow?: boolean;
 		width?: number;
 		/** At most this wide, centered when its column is wider (a child of a column). */
-		maxWidth?: number;
+		maxwidth?: number;
 		height?: number;
 	}
 

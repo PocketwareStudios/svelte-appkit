@@ -39,7 +39,7 @@ final class UIKitTree: NativeTree {
 	private var fits: [ObjectIdentifier: NSLayoutConstraint] = [:]
 	private var crossAlign: [Int: String] = [:]
 	private var sizeConstraints: [Int: [String: NSLayoutConstraint]] = [:]
-	/// `maxWidth` of each box (a child of a column: at most this wide, centered when the column is wider), and the
+	/// `maxwidth` of each box (a child of a column: at most this wide, centered when the column is wider), and the
 	/// constraints that make a column's children fill up to it.
 	private var maxWidths: [Int: Double] = [:]
 	private var maxConstraints: [Int: [NSLayoutConstraint]] = [:]
@@ -296,7 +296,7 @@ final class UIKitTree: NativeTree {
 		case "width", "height":
 			setSize(id, view, name, value.number)
 			return
-		case "maxWidth":
+		case "maxwidth":
 			maxWidths[id] = value.number
 			if let parent = view.superview as? UIStackView, let parentId = ids[ObjectIdentifier(parent)] { applyAlignment(parentId, parent) }
 			return
