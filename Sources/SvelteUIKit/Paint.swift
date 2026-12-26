@@ -61,6 +61,9 @@ final class TapGesture: UITapGestureRecognizer {
 	}
 
 	@objc private func fire() { handler() }
+
+	/// What a tap does (the self-test taps without a finger).
+	func trigger() { handler() }
 }
 
 /// `box`, and the column of a `scroll`.
