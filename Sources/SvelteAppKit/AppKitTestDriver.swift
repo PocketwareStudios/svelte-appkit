@@ -17,6 +17,11 @@ final class AppKitTestDriver: SelfTestDriver {
 		return view.subviews.flatMap { ($0 as? T).map { [$0] } ?? [] + controls(type, in: $0) }
 	}
 
+	/// Every box, nested ones too (`controls` stops at the first match in each branch, and boxes hold boxes).
+	private func boxes(in view: NSView? = nil) -> [BoxView] {
+		(view ?? window.contentView!).subviews.flatMap { ($0 as? BoxView).map { [$0] } ?? [] } + (view ?? window.contentView!).subviews.flatMap { boxes(in: $0) }
+	}
+
 	private var placeholder = ""
 	private var field: NSTextField? {
 		// Not placeholderString: it's empty once the placeholder has a color.
@@ -39,7 +44,7 @@ final class AppKitTestDriver: SelfTestDriver {
 			button.performClick(nil)
 			return true
 		}
-		let box = controls(BoxView.self).first { box in
+		let box = boxes().first { box in
 			box.onClick != nil && (controls(NSTextField.self, in: box).contains { $0.stringValue == title }
 				|| controls(ImageBox.self, in: box).contains { $0.accessibilityLabel() == title })
 		}
