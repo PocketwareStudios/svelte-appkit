@@ -59,7 +59,6 @@ window.addEventListener('message', function (e) { appkit.postMessage('pong: ' + 
 		/>
 		<box gap={4} grow>
 			<text size={22} weight="bold">Svelte, natively</text>
-			<text color="secondary">Native views, driven by a Svelte custom renderer.</text>
 		</box>
 	</box>
 
