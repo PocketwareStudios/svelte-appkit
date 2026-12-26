@@ -12,6 +12,15 @@ final class ScreenModule: NativeModule {
 		case "keepAwake":
 			UIApplication.shared.isIdleTimerDisabled = (args.first as? Bool) ?? true
 			reply.resolve()
+		case "setAppearance":
+			let mode = args.first as? String ?? "system"
+			DispatchQueue.main.async {
+				let style: UIUserInterfaceStyle = mode == "dark" ? .dark : mode == "light" ? .light : .unspecified
+				for scene in UIApplication.shared.connectedScenes {
+					for window in (scene as? UIWindowScene)?.windows ?? [] { window.overrideUserInterfaceStyle = style }
+				}
+				reply.resolve(true)
+			}
 		case "openUrl":
 			guard let text = args.first as? String, let url = URL(string: text), ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") else {
 				return reply.reject("bad-url", "openUrl takes an http(s) or mailto: URL")

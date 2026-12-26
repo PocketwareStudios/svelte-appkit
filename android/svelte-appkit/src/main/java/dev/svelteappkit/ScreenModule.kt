@@ -60,6 +60,19 @@ internal class ScreenModule : NativeModule {
                 activity.startActivity(android.content.Intent.createChooser(send, null))
                 reply.resolve(true)
             }
+            "setAppearance" -> {
+                // Android 12+: the app's own night mode, arriving as a configuration change (the activity handles `uiMode`)
+                val activity = host?.activity
+                if (activity == null || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return reply.resolve(false)
+                activity.getSystemService(android.app.UiModeManager::class.java).setApplicationNightMode(
+                    when (args.optString(0, "system")) {
+                        "dark" -> android.app.UiModeManager.MODE_NIGHT_YES
+                        "light" -> android.app.UiModeManager.MODE_NIGHT_NO
+                        else -> android.app.UiModeManager.MODE_NIGHT_AUTO
+                    }
+                )
+                reply.resolve(true)
+            }
             else -> reply.reject("unknown-method", "the screen module has no method \"$method\"")
         }
     }
