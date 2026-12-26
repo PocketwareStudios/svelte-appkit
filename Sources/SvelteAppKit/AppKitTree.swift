@@ -279,7 +279,8 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 			let constraint = horizontal
 				? child.heightAnchor.constraint(equalTo: stack.heightAnchor, constant: -(insets.top + insets.bottom))
 				: child.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -(insets.left + insets.right))
-			constraint.priority = .init(999)
+			// A capped child can't fill a wider column: below the window's own size (500), or AppKit shrinks the window to the cap.
+			constraint.priority = !horizontal && maxWidths[childId] != nil ? .init(490) : .init(999)
 			constraint.isActive = true
 			fillConstraints[childId] = constraint
 		}
