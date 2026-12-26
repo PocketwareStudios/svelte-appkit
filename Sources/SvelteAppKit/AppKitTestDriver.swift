@@ -23,9 +23,14 @@ final class AppKitTestDriver: SelfTestDriver {
 		controls(NodeTextField.self).first { $0.isEditable && (placeholder.isEmpty || $0.placeholderText == placeholder) }
 	}
 
+	/// A `textarea` stands in when no single-line input matches (typed into by `type`; it has no Return).
+	private var area: NodeTextArea? {
+		controls(NodeTextArea.self).first { placeholder.isEmpty || $0.placeholder.stringValue == placeholder }
+	}
+
 	func focus(_ placeholder: String) -> Bool {
 		self.placeholder = placeholder
-		return field != nil
+		return field != nil || area != nil
 	}
 
 	func click(_ title: String) -> Bool {
@@ -35,6 +40,11 @@ final class AppKitTestDriver: SelfTestDriver {
 	}
 
 	func type(_ text: String) -> Bool {
+		if field == nil, let area {
+			area.textView.string = text
+			area.textDidChange(Notification(name: NSText.didChangeNotification, object: area.textView))
+			return true
+		}
 		guard let field else { return false }
 		field.stringValue = text
 		field.delegate?.controlTextDidChange?(Notification(name: NSControl.textDidChangeNotification, object: field))
@@ -42,11 +52,12 @@ final class AppKitTestDriver: SelfTestDriver {
 	}
 
 	func submit() -> Bool {
+		if field == nil, area != nil { return false } // a textarea has no Return: click its button
 		guard let field else { return false }
 		return field.sendAction(field.action, to: field.target)
 	}
 
-	func inputValue() -> String? { field?.stringValue }
+	func inputValue() -> String? { field?.stringValue ?? area?.textView.string }
 
 	func describeTree() -> String { tree.describe() }
 
@@ -69,7 +80,8 @@ final class AppKitTestDriver: SelfTestDriver {
 		}
 	}
 
-	private var scrollView: NSScrollView? { controls(NSScrollView.self).first }
+	/// The first scroll view that isn't a textarea's own.
+	private var scrollView: NSScrollView? { controls(NSScrollView.self).first { !($0.documentView is NSTextView) } }
 
 	func scrollMetrics() -> (visible: Double, content: Double)? {
 		guard let scroll = scrollView, let column = scroll.documentView else { return nil }

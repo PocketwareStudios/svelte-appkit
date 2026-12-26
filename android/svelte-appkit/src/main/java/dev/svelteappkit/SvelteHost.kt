@@ -39,6 +39,7 @@ class SvelteHost(private val activity: Activity, fitSystemWindows: Boolean = tru
         runtime.modules.activity = activity
         runtime.register(ScreenModule()) // svelte-appkit/device
         runtime.register(FilesModule()) // svelte-appkit/files
+        runtime.register(BackgroundModule()) // svelte-appkit/device keepRunning
         tree.onEvent = { id, type, payload -> runtime.dispatch(id, type, payload) }
     }
 

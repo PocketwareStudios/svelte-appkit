@@ -532,6 +532,10 @@ async function modulesStep(server: string | undefined, platform: string | undefi
 	await callNative('screen', 'keepAwake', true);
 	await callNative('screen', 'keepAwake', false);
 	check(true, 'screen keepAwake on and off');
+	const copied = `appkit-${Date.now()}`;
+	await callNative('screen', 'copyText', copied);
+	check((await callNative('screen', 'readText')) === copied, 'copyText then readText returns the same text');
+	check((await failure(callNative('screen', 'shareText', ''))) === 'bad-text', 'shareText refuses an empty string');
 	check(hasNativeModule('selftest'), 'the host lists the selftest module');
 	const value = { text: 'héllo', n: 4.5, list: [1, null, true], nested: { ok: 'yes' } };
 	const echoed = await callNative('selftest', 'echo', value);

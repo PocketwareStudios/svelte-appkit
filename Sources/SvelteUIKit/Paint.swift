@@ -55,6 +55,8 @@ final class BoxView: UIStackView, PaintedView {
 	let paint = Paint()
 	/// `justify`: where the children go when none of them grows.
 	var justify: String?
+	/// `sortable`: drag a child to reorder (see Sortable.swift).
+	var sortable: Sortable?
 
 	init() {
 		super.init(frame: .zero)

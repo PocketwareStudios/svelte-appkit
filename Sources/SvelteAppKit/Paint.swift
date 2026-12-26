@@ -60,6 +60,8 @@ extension PaintedView {
 /// A stack whose coordinates start at the top, like a page.
 final class BoxView: NSStackView, PaintedView {
 	let paint = Paint()
+	/// `sortable`: drag a child to reorder (see Sortable.swift).
+	var sortable: Sortable?
 
 	override var isFlipped: Bool { true }
 

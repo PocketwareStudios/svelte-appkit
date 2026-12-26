@@ -11,6 +11,7 @@
 	let textSize = $state(15);
 	let savedSize = $state(15); // set on release (onchange), unlike textSize (oninput)
 	let lockCode = $state('2468');
+	let note = $state('');
 	let sortOrder = $state('Newest');
 	let logLines = $state<string[]>([]);
 	// A webview: the page tells the app it is ready, and answers what the app posts to it.
@@ -58,7 +59,6 @@ window.addEventListener('message', function (e) { appkit.postMessage('pong: ' + 
 		/>
 		<box gap={4} grow>
 			<text size={22} weight="bold">Svelte, natively</text>
-			<text color="secondary">Native views, driven by a Svelte custom renderer.</text>
 		</box>
 	</box>
 
@@ -96,6 +96,11 @@ window.addEventListener('message', function (e) { appkit.postMessage('pong: ' + 
 	</box>
 
 	<box direction="row" gap={8} align="center">
+		<textarea rows={1} placeholder="A note (Return adds a line)" value={note} oninput={(e) => (note = e.currentTarget.value)} grow />
+		<text color="secondary">{note.length} characters, {note.split('\n').length} lines</text>
+	</box>
+
+	<box direction="row" gap={8} align="center">
 		<text>Text size {textSize}{textSize === savedSize ? '' : ' …'}</text>
 		<slider
 			min={11}
@@ -106,9 +111,6 @@ window.addEventListener('message', function (e) { appkit.postMessage('pong: ' + 
 			onchange={(e) => (savedSize = e.currentTarget.value)}
 			grow
 		/>
-	</box>
-
-	<box direction="row" gap={8} align="center">
 		<text>Sorted: {sortOrder}</text>
 		<select options={['Newest', 'Oldest']} value={sortOrder} onchange={(e) => (sortOrder = e.currentTarget.value)} />
 	</box>

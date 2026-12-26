@@ -146,6 +146,20 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
                     if (!fromJS) onEvent?.invoke(id, "change", mapOf("checked" to checked))
                 }
             }
+            "textarea" -> NodeField(context).apply {
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                setHorizontallyScrolling(false)
+                gravity = Gravity.TOP or Gravity.START
+                minLines = 3
+                maxLines = 3
+                addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                    override fun afterTextChanged(s: Editable?) {
+                        if (!fromJS) onEvent?.invoke(id, "input", mapOf("value" to s.toString()))
+                    }
+                })
+            }
             "input" -> NodeField(context).apply {
                 isSingleLine = true
                 inputType = InputType.TYPE_CLASS_TEXT
@@ -290,6 +304,12 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
                     stack.setPadding(left, top, right, bottom)
                 }
                 "justify" -> stack.justify = value.string
+                "sortable" ->
+                    if (value.isOn) {
+                        if (stack.sortable == null) stack.sortable = Sortable(stack).also { s ->
+                            s.onReorder = { from, to -> onEvent?.invoke(id, "reorder", mapOf("from" to from, "to" to to)) }
+                        }
+                    } else stack.sortable = null
                 "align" -> {
                     stack.align = value.string
                     layoutChildren(stack)
@@ -331,6 +351,8 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
                     if (view.text.toString() != text) view.setFromJS(text) // don't move the caret needlessly
                 }
                 "placeholder" -> view.hint = value.string
+                "rows" -> { val rows = (value.number ?: 3.0).toInt().coerceAtLeast(1); view.minLines = rows; view.maxLines = rows }
+                "disabled" -> view.isEnabled = !value.isOn
                 "type" -> {
                     view.setKind(value.string ?: "text")
                     if (paints[id]?.styled == true) paints[id]?.apply() // the kind resets the font
@@ -458,6 +480,15 @@ fun parseHexColor(value: String): Int? {
 /** `box`: a LinearLayout with `gap` (an empty divider between children) and `align`. */
 class BoxLayout(context: Context) : LinearLayout(context) {
     var align: String? = null
+
+    /** `sortable`: drag a child to reorder (see Sortable.kt). */
+    var sortable: Sortable? = null
+
+    override fun onInterceptTouchEvent(ev: android.view.MotionEvent): Boolean =
+        sortable?.intercept(ev) ?: super.onInterceptTouchEvent(ev)
+
+    override fun onTouchEvent(event: android.view.MotionEvent): Boolean =
+        sortable?.touch(event) ?: super.onTouchEvent(event)
 
     var gap = 0
         set(value) {

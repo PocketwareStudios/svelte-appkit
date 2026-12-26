@@ -115,6 +115,8 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 			select.target = self
 			select.action = #selector(selectChanged(_:))
 			view = select
+		case "textarea":
+			view = NodeTextArea { [unowned self] value in onEvent?(id, "input", ["value": value]) }
 		case "toggle":
 			let toggle = NodeSwitch()
 			toggle.nodeId = id
@@ -262,6 +264,16 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 			case "justify":
 				mainAlign[id] = string
 				setChildren(id, stack.arrangedSubviews.compactMap(idOf))
+			case "sortable":
+				guard let box = view as? BoxView else { break }
+				if value.isOn, box.sortable == nil {
+					let sortable = Sortable(stack: box)
+					sortable.onReorder = { [unowned self] from, to in onEvent?(id, "reorder", ["from": from, "to": to]) }
+					box.sortable = sortable
+				} else if !value.isOn, let sortable = box.sortable {
+					sortable.detach()
+					box.sortable = nil
+				}
 			case "align":
 				crossAlign[id] = string
 				layoutCrossAxis(id)
@@ -297,6 +309,16 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 			default: break
 			}
 			select.sync()
+		case let area as NodeTextArea:
+			switch name {
+			case "value": area.setFromJS(string ?? "")
+			case "placeholder": area.placeholder.stringValue = string ?? ""
+			case "rows": area.rows = max(1, Int(number ?? 3))
+			case "disabled": area.textView.isEditable = !value.isOn
+			case "size": area.textView.font = .systemFont(ofSize: CGFloat(number ?? 13))
+			case "color": area.textView.textColor = string.flatMap(Self.color) ?? .textColor
+			default: break
+			}
 		case let box as ImageBox:
 			switch name {
 			case "src": loadImage(id, box, value.string)
@@ -557,6 +579,7 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		switch view {
 		case let slider as NSSlider: line += " value \(formatSliderValue(slider.doubleValue))"
 		case let select as NodeSelect: line += " \"\(select.titleOfSelectedItem ?? "")\""
+		case let area as NodeTextArea: line += " \"\(area.textView.string)\""
 		case let toggle as NSSwitch: line += toggle.state == .on ? " checked" : " unchecked"
 		case let box as ImageBox: line += " \(box.state)"
 		case let button as NSButton: line += " \"\(button.title)\""
@@ -718,6 +741,61 @@ final class NodeSelect: NSPopUpButton {
 		addItems(withTitles: options)
 		if let wanted, options.contains(wanted) { selectItem(withTitle: wanted) }
 		else if !options.isEmpty { selectItem(at: 0) }
+	}
+}
+
+/// `textarea`: several lines of editable text (NSScrollView over an NSTextView). `rows` is the height
+/// in lines (it scrolls past that); Return adds a line. `input` fires on each edit by the user.
+final class NodeTextArea: NSScrollView, NSTextViewDelegate {
+	let textView = NSTextView()
+	let placeholder = NSTextField(labelWithString: "")
+	var rows = 3 { didSet { invalidateIntrinsicContentSize() } }
+	private let onInput: (String) -> Void
+	private var fromJS = false
+
+	init(onInput: @escaping (String) -> Void) {
+		self.onInput = onInput
+		super.init(frame: .zero)
+		hasVerticalScroller = true
+		borderType = .bezelBorder
+		drawsBackground = true
+		textView.isRichText = false
+		textView.allowsUndo = true
+		textView.font = .systemFont(ofSize: 13)
+		textView.isVerticallyResizable = true
+		textView.isHorizontallyResizable = false
+		textView.autoresizingMask = [.width]
+		textView.textContainer?.widthTracksTextView = true
+		textView.textContainerInset = NSSize(width: 4, height: 6)
+		textView.delegate = self
+		documentView = textView
+		placeholder.textColor = .placeholderTextColor
+		placeholder.translatesAutoresizingMaskIntoConstraints = false
+		textView.addSubview(placeholder)
+		NSLayoutConstraint.activate([
+			placeholder.leadingAnchor.constraint(equalTo: textView.leadingAnchor, constant: 9),
+			placeholder.topAnchor.constraint(equalTo: textView.topAnchor, constant: 6),
+		])
+	}
+
+	required init?(coder: NSCoder) { fatalError("not used") }
+
+	override var intrinsicContentSize: NSSize {
+		let line = textView.layoutManager?.defaultLineHeight(for: textView.font ?? .systemFont(ofSize: 13)) ?? 16
+		return NSSize(width: NSView.noIntrinsicMetric, height: ceil(line) * CGFloat(rows) + 12)
+	}
+
+	func setFromJS(_ text: String) {
+		guard textView.string != text else { return }
+		fromJS = true
+		textView.string = text
+		fromJS = false
+		placeholder.isHidden = !text.isEmpty
+	}
+
+	func textDidChange(_ notification: Notification) {
+		placeholder.isHidden = !textView.string.isEmpty
+		if !fromJS { onInput(textView.string) }
 	}
 }
 

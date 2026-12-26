@@ -7,6 +7,11 @@ import UIKit
 /// runs the shared self-test, writes its results there and exits.
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
+	func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+		PushNotifications.install()
+		return true
+	}
+
 	func application(
 		_ application: UIApplication,
 		configurationForConnecting session: UISceneSession,

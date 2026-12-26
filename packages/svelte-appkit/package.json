@@ -29,6 +29,7 @@
 		"./webview": "./src/webview.ts",
 		"./push": "./src/push.ts",
 		"./files": "./src/files.ts",
+		"./sortable": "./src/sortable.ts",
 		"./assets": {
 			"types": "./assets.d.ts"
 		},

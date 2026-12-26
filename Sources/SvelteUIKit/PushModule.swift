@@ -17,6 +17,19 @@ import UserNotifications
 ///         PushNotifications.didFail(error)
 ///     }
 ///
+/// Taps: when the user taps a notification, the module's `tap` event carries the notification's custom
+/// keys (everything but `aps`, string values only) as `{ kind: "chat_message", groupId: "…" }`, and
+/// `launch()` returns the one that started the app (once; null if none did). To not miss a tap that
+/// launches the app, install the notification delegate as early as possible:
+///
+///     func application(_ app: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+///         PushNotifications.install()
+///         return true
+///     }
+///
+/// (The module installs it itself when it is registered, which is late for a cold launch.) A
+/// notification arriving while the app is open is not shown: the app already knows what happened.
+///
 /// The app needs the Push Notifications capability (the `aps-environment` entitlement), and a real
 /// device (the Simulator gets no token unless it is a recent one with a configured Apple ID).
 /// Errors (NativeModuleError.code): denied (the user said no), register (APNs refused: the message
@@ -31,6 +44,54 @@ public enum PushNotifications {
 	public static func didFail(_ error: Error) {
 		PushModule.current?.failed(error)
 	}
+
+	/// Call from `application(_:didFinishLaunchingWithOptions:)`: starts listening for notification taps
+	/// (the push module's `tap` event and `launch()`), so a tap that launches the app isn't missed.
+	public static func install() {
+		PushTaps.shared.install()
+	}
+}
+
+/// Receives the user's notification taps and hands them to the push module: held until JS asks with
+/// `launch()` (a tap that started the app), sent as the `tap` event after that.
+final class PushTaps: NSObject, UNUserNotificationCenterDelegate {
+	static let shared = PushTaps()
+	private var launch: [String: Any]?
+	private var jsAsked = false
+
+	func install() {
+		UNUserNotificationCenter.current().delegate = self
+	}
+
+	/// JS called `launch()`: the tap that started the app, if any; taps from now on are events.
+	func takeLaunch() -> [String: Any]? {
+		jsAsked = true
+		defer { launch = nil }
+		return launch
+	}
+
+	/// The notification's custom keys with string values (APNs `aps` is the system's).
+	static func payload(_ userInfo: [AnyHashable: Any]) -> [String: Any] {
+		var out: [String: Any] = [:]
+		for (key, value) in userInfo {
+			if let key = key as? String, key != "aps", let value = value as? String { out[key] = value }
+		}
+		return out
+	}
+
+	func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
+		let data = Self.payload(response.notification.request.content.userInfo)
+		DispatchQueue.main.async {
+			if response.actionIdentifier == UNNotificationDefaultActionIdentifier, !data.isEmpty {
+				if self.jsAsked, let module = PushModule.current { module.emitTap(data) } else { self.launch = data }
+			}
+			completionHandler()
+		}
+	}
+
+	func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+		completionHandler([]) // the app is open: it already shows what arrived
+	}
 }
 
 final class PushModule: NativeModule {
@@ -44,9 +105,15 @@ final class PushModule: NativeModule {
 	func attach(to host: ModuleHost) {
 		self.host = host
 		Self.current = self
+		if UNUserNotificationCenter.current().delegate == nil { PushTaps.shared.install() }
+	}
+
+	func emitTap(_ data: [String: Any]) {
+		host?.emit("tap", data)
 	}
 
 	func call(_ method: String, args: [Any], reply: ModuleReply) {
+		if method == "launch" { return reply.resolve(PushTaps.shared.takeLaunch()) }
 		guard method == "register" else { return reply.reject("unknown-method", "the push module has no method \"\(method)\"") }
 		pending.append(reply)
 		guard pending.count == 1 else { return } // already registering: this call shares its answer

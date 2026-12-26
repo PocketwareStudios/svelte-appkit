@@ -12,9 +12,40 @@ final class ScreenModule: NativeModule {
 		case "keepAwake":
 			UIApplication.shared.isIdleTimerDisabled = (args.first as? Bool) ?? true
 			reply.resolve()
+		case "openUrl":
+			guard let text = args.first as? String, let url = URL(string: text), ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") else {
+				return reply.reject("bad-url", "openUrl takes an http(s) or mailto: URL")
+			}
+			UIApplication.shared.open(url) { reply.resolve($0) }
+		case "copyText":
+			guard let text = args.first as? String else { return reply.reject("bad-text", "copyText takes a string") }
+			UIPasteboard.general.string = text
+			reply.resolve()
+		case "readText":
+			reply.resolve(UIPasteboard.general.string)
+		case "shareText":
+			guard let text = args.first as? String, !text.isEmpty else { return reply.reject("bad-text", "shareText takes a non-empty string") }
+			DispatchQueue.main.async { self.share(text, reply: reply) }
 		default:
 			reply.reject("unknown-method", "the screen module has no method \"\(method)\"")
 		}
+	}
+
+	/// The system share sheet. Resolves true when the user picked a target, false when they dismissed it.
+	private func share(_ text: String, reply: ModuleReply) {
+		let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
+			?? UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+		guard var top = scene?.windows.first(where: \.isKeyWindow)?.rootViewController ?? scene?.windows.first?.rootViewController else {
+			return reply.reject("unavailable", "no window to present the share sheet in")
+		}
+		while let presented = top.presentedViewController { top = presented }
+		let sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+		// iPad shows it as a popover and insists on an anchor
+		sheet.popoverPresentationController?.sourceView = top.view
+		sheet.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)
+		sheet.popoverPresentationController?.permittedArrowDirections = []
+		sheet.completionWithItemsHandler = { _, completed, _, _ in reply.resolve(completed) }
+		top.present(sheet, animated: true)
 	}
 }
 #endif
