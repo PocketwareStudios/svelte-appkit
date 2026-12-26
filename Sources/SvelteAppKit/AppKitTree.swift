@@ -395,6 +395,7 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		case let box as ImageBox:
 			switch name {
 			case "src": loadImage(id, box, value.string)
+			case "tint": box.tint = string.flatMap(Self.color)
 			case "fit": box.fit = string ?? "contain"
 			case "alt":
 				box.setAccessibilityElement(string != nil)
@@ -692,6 +693,8 @@ final class ImageBox: NSView, PaintedView {
 		}
 	}
 	var fit = "contain" { didSet { needsDisplay = true } }
+	/// `tint`: the image's opaque pixels are drawn in this color (an icon: white on transparent).
+	var tint: NSColor? { didSet { needsDisplay = true } }
 
 	init() {
 		super.init(frame: .zero)
@@ -709,12 +712,25 @@ final class ImageBox: NSView, PaintedView {
 	override func viewDidChangeEffectiveAppearance() {
 		super.viewDidChangeEffectiveAppearance()
 		repaint()
+		if tint != nil { needsDisplay = true } // a dynamic tint resolves again
 	}
 
 	override var wantsUpdateLayer: Bool { true }
 
+	/// The image with its pixels' color replaced by `color` (in the current appearance).
+	private func tinted(_ image: NSImage, _ color: NSColor) -> NSImage {
+		var resolved = color
+		effectiveAppearance.performAsCurrentDrawingAppearance { resolved = color.usingColorSpace(.sRGB) ?? color }
+		return NSImage(size: image.size, flipped: false) { rect in
+			image.draw(in: rect)
+			resolved.set()
+			rect.fill(using: .sourceIn)
+			return true
+		}
+	}
+
 	override func updateLayer() {
-		layer?.contents = image
+		layer?.contents = image.map { image in tint.map { tinted(image, $0) } ?? image }
 		layer?.contentsGravity = switch fit {
 		case "cover": .resizeAspectFill
 		case "fill": .resize

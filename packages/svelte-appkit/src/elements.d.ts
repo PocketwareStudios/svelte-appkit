@@ -140,6 +140,8 @@ declare module 'svelte/elements' {
 	interface HTMLImgAttributes {
 		/** `contain` (default: whole image, letterboxed), `cover` (fills, cropped), `fill` (stretched) */
 		fit?: 'contain' | 'cover' | 'fill';
+		/** draw the image's opaque pixels in this color (`#rrggbb[aa]`, `secondary`, `accent`, `label`, `light-dark(…)`): for icons (`svelte-appkit/icons`) */
+		tint?: string;
 		radius?: number;
 		grow?: boolean;
 	}

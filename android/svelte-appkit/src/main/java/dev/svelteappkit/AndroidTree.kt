@@ -89,6 +89,7 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
      */
     private fun applyTheme() {
         for (paint in paints.values) paint.apply()
+        for (view in views.values) if (view is ImageBox) view.applyTint() // a light-dark tint resolves again
         paintScreen()
     }
 
@@ -421,6 +422,7 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
             }
             is ImageBox -> when (name) {
                 "src" -> loadImage(id, view, value.string)
+                "tint" -> { view.tint = value.string; view.applyTint() }
                 "fit" -> view.scaleType = when (value.string) {
                     "cover" -> ImageView.ScaleType.CENTER_CROP
                     "fill" -> ImageView.ScaleType.FIT_XY
@@ -861,6 +863,13 @@ class ImageBox(context: Context) : ImageView(context) {
     var src: String? = null
     /** For describe(): empty, loading, loaded W×H, failed. */
     var state = "empty"
+    /** `tint`: the image's opaque pixels are drawn in this color (an icon: white on transparent); resolved in the current theme. */
+    var tint: String? = null
+
+    fun applyTint() {
+        val color = tint?.let { context.resolveColor(it) }
+        if (color != null) setColorFilter(color, android.graphics.PorterDuff.Mode.SRC_IN) else clearColorFilter()
+    }
 
     init {
         scaleType = ScaleType.FIT_CENTER

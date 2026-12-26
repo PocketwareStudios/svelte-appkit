@@ -373,6 +373,7 @@ final class UIKitTree: NativeTree {
 		case let box as ImageBox:
 			switch name {
 			case "src": loadImage(id, box, value.string)
+			case "tint": box.tint = value.string.flatMap(Self.color)
 			case "fit":
 				box.contentMode = switch value.string {
 				case "cover": .scaleAspectFill
@@ -467,7 +468,7 @@ final class UIKitTree: NativeTree {
 	/// A load that finishes after `src` changed again (or after the view was released) is dropped.
 	private func loadImage(_ id: Int, _ box: ImageBox, _ src: String?) {
 		box.src = src
-		box.image = nil
+		box.loaded = nil
 		guard let src, !src.isEmpty else {
 			box.state = "empty"
 			return
@@ -476,7 +477,7 @@ final class UIKitTree: NativeTree {
 		ImageLoader.shared.load(src) { [weak self, weak box] data in
 			guard let self, let box, box.src == src, views[id] === box else { return }
 			if let data, let image = UIImage(data: data), let cg = image.cgImage {
-				box.image = image
+				box.loaded = image
 				box.state = "loaded \(cg.width)×\(cg.height)"
 				onEvent?(id, "load", ["naturalWidth": cg.width, "naturalHeight": cg.height])
 			} else {
@@ -611,6 +612,19 @@ final class ImageBox: UIImageView, PaintedView {
 	var src: String?
 	/// For describe(): empty, loading, loaded W×H, failed.
 	var state = "empty"
+	/// What was loaded: shown as a template (drawn in `tint`) when there is a tint.
+	var loaded: UIImage? { didSet { showLoaded() } }
+	/// `tint`: the image's opaque pixels are drawn in this color (an icon: white on transparent).
+	var tint: UIColor? {
+		didSet {
+			tintColor = tint
+			showLoaded()
+		}
+	}
+
+	private func showLoaded() {
+		image = tint == nil ? loaded : loaded?.withRenderingMode(.alwaysTemplate)
+	}
 
 	init() {
 		super.init(frame: .zero)

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import logo from './logo';
+	import { iconSrc } from 'svelte-appkit/icons';
 
 	let count = $state(0);
 	let seconds = $state(0);
@@ -150,7 +151,11 @@ window.addEventListener('message', function (e) { appkit.postMessage('pong: ' + 
 	<!-- overlay: a drawer above the window's content; its scrim closes it. -->
 	{#if drawerOpen}
 		<overlay edge="right" width={200} padding={12} gap={8} background="#2b2b30" onclose={() => (drawerOpen = false)}>
-			<text color="#ffffff">Drawer open</text>
+			<!-- an icon from the set, tinted -->
+			<box direction="row" gap={8} align="center">
+				<img src={iconSrc('menu')} tint="#ffffff" width={20} height={20} alt="Menu icon" />
+				<text color="#ffffff">Drawer open</text>
+			</box>
 			<button onclick={() => (drawerOpen = false)}>Close drawer</button>
 		</overlay>
 	{/if}
