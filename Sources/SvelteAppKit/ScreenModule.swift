@@ -20,6 +20,10 @@ final class ScreenModule: NativeModule {
 				NSApp.appearance = mode == "dark" ? NSAppearance(named: .darkAqua) : mode == "light" ? NSAppearance(named: .aqua) : nil
 				reply.resolve(true)
 			}
+		case "isDark":
+			DispatchQueue.main.async {
+				reply.resolve(NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
+			}
 		case "openUrl":
 			guard let text = args.first as? String, let url = URL(string: text), ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") else {
 				return reply.reject("bad-url", "openUrl takes an http(s) or mailto: URL")

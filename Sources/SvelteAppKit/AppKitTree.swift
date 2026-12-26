@@ -231,7 +231,11 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		stack.distribution = anyGrows ? .fill : justify == "between" ? .equalSpacing : .gravityAreas
 		if !anyGrows, justify != "between" {
 			let gravity: NSStackView.Gravity = justify == "center" ? .center : justify == "end" ? .trailing : .leading
-			if stack.views(in: gravity) != wanted { stack.setViews(wanted, in: gravity) }
+			if stack.views(in: gravity) != wanted {
+				// Out of the other areas first: a view in two of them is laid out next to itself, squeezed to nothing.
+				for other in [NSStackView.Gravity.leading, .center, .trailing] where other != gravity { stack.setViews([], in: other) }
+				stack.setViews(wanted, in: gravity)
+			}
 		}
 		layoutCrossAxis(id)
 	}
@@ -288,7 +292,8 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 				// NSStackView pulls its edges to its children by its hugging alone: the padding was lost and small
 				// children were stretched. A child keeps its own size, and the padding stays around it.
 				let cross: NSLayoutConstraint.Orientation = horizontal ? .vertical : .horizontal
-				child.setContentHuggingPriority(.init(400), for: cross)
+				// Above a stack's own (400 at most): on a tie the child was stretched, its text at the top.
+				child.setContentHuggingPriority(.init(410), for: cross)
 				(child as? NSStackView)?.setHuggingPriority(.init(400), for: cross)
 				let inside = horizontal
 					? [child.topAnchor.constraint(greaterThanOrEqualTo: stack.topAnchor, constant: insets.top),
