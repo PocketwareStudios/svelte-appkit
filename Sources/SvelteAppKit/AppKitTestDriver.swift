@@ -66,7 +66,10 @@ final class AppKitTestDriver: SelfTestDriver {
 	}
 
 	func submit() -> Bool {
-		if field == nil, area != nil { return false } // a textarea has no Return: click its button
+		if field == nil, let area { // Return only submits with enterkeyhint="send"
+			guard area.returnSends else { return false }
+			return area.textView(area.textView, doCommandBy: #selector(NSResponder.insertNewline(_:)))
+		}
 		guard let field else { return false }
 		return field.sendAction(field.action, to: field.target)
 	}

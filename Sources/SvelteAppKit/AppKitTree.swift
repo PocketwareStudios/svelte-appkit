@@ -38,6 +38,8 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 	private var mainAlign: [Int: String] = [:]
 	/// The constraint making a child fill its stack's cross axis, by child id.
 	private var fillConstraints: [Int: NSLayoutConstraint] = [:]
+	/// The constraints keeping a child that doesn't fill inside its stack's padding, across its axis, by child id.
+	private var insideConstraints: [Int: [NSLayoutConstraint]] = [:]
 	/// A scroll's constraint tying its document to the clip view across the scrolling axis (the width
 	/// of a vertical scroll, the height of a horizontal one).
 	private var scrollExtents: [Int: NSLayoutConstraint] = [:]
@@ -108,6 +110,9 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		case "text", "label":
 			let label = NodeLabel(wrappingLabelWithString: "")
 			label.isSelectable = false
+			// A wrapping label gives way at 250, below the stacks' hugging: a box hugging its text squeezed it to
+			// nothing. Still below the window's own size (500): a long text wraps rather than widening the window.
+			label.setContentCompressionResistancePriority(.init(480), for: .horizontal)
 			view = label
 		case "button":
 			let button = NodeButton(title: "", target: self, action: #selector(buttonClicked(_:)))
@@ -137,7 +142,9 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 			select.action = #selector(selectChanged(_:))
 			view = select
 		case "textarea":
-			view = NodeTextArea { [unowned self] value in onEvent?(id, "input", ["value": value]) }
+			let area = NodeTextArea { [unowned self] value in onEvent?(id, "input", ["value": value]) }
+			area.onSubmit = { [unowned self] value in onEvent?(id, "submit", ["value": value]) }
+			view = area
 		case "toggle":
 			let toggle = NodeSwitch()
 			toggle.nodeId = id
@@ -176,6 +183,7 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		crossAlign[id] = nil
 		mainAlign[id] = nil
 		fillConstraints[id] = nil
+		insideConstraints[id] = nil
 		maxWidths[id] = nil
 		maxConstraints.removeValue(forKey: id)?.isActive = false
 		scrollExtents[id] = nil
@@ -275,7 +283,23 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 				limit.isActive = true
 				maxConstraints[childId] = limit
 			}
-			guard fill else { continue }
+			NSLayoutConstraint.deactivate(insideConstraints.removeValue(forKey: childId) ?? [])
+			guard fill else {
+				// NSStackView pulls its edges to its children by its hugging alone: the padding was lost and small
+				// children were stretched. A child keeps its own size, and the padding stays around it.
+				let cross: NSLayoutConstraint.Orientation = horizontal ? .vertical : .horizontal
+				child.setContentHuggingPriority(.init(400), for: cross)
+				(child as? NSStackView)?.setHuggingPriority(.init(400), for: cross)
+				let inside = horizontal
+					? [child.topAnchor.constraint(greaterThanOrEqualTo: stack.topAnchor, constant: insets.top),
+					   child.bottomAnchor.constraint(lessThanOrEqualTo: stack.bottomAnchor, constant: -insets.bottom)]
+					: [child.leadingAnchor.constraint(greaterThanOrEqualTo: stack.leadingAnchor, constant: insets.left),
+					   child.trailingAnchor.constraint(lessThanOrEqualTo: stack.trailingAnchor, constant: -insets.right)]
+				for constraint in inside { constraint.priority = .init(490) }
+				NSLayoutConstraint.activate(inside)
+				insideConstraints[childId] = inside
+				continue
+			}
 			let constraint = horizontal
 				? child.heightAnchor.constraint(equalTo: stack.heightAnchor, constant: -(insets.top + insets.bottom))
 				: child.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -(insets.left + insets.right))
@@ -406,6 +430,8 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 			switch name {
 			case "value": area.setFromJS(string ?? "")
 			case "placeholder": area.placeholder.stringValue = string ?? ""
+			case "bezel": area.styled = value.raw != nil && !value.isOn
+			case "enterkeyhint": area.returnSends = string == "send"
 			case "rows": area.rows = max(1, Int(number ?? 3))
 			case "disabled": area.textView.isEditable = !value.isOn
 			case "size": area.textView.font = .systemFont(ofSize: CGFloat(number ?? 13))
@@ -862,6 +888,17 @@ final class NodeTextArea: NSScrollView, NSTextViewDelegate {
 	let textView = NSTextView()
 	let placeholder = NSTextField(labelWithString: "")
 	var rows = 3 { didSet { invalidateIntrinsicContentSize() } }
+	/// Drawn by the box around it: no border, no background of its own.
+	var styled = false {
+		didSet {
+			borderType = styled ? .noBorder : .bezelBorder
+			drawsBackground = !styled
+			textView.drawsBackground = !styled
+		}
+	}
+	/// `enterkeyhint="send"`: Return fires `submit`, Shift+Return adds a line.
+	var returnSends = false
+	var onSubmit: ((String) -> Void)?
 	private let onInput: (String) -> Void
 	private var fromJS = false
 
@@ -903,6 +940,13 @@ final class NodeTextArea: NSScrollView, NSTextViewDelegate {
 		textView.string = text
 		fromJS = false
 		placeholder.isHidden = !text.isEmpty
+	}
+
+	func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+		guard returnSends, selector == #selector(NSResponder.insertNewline(_:)),
+			  NSApp.currentEvent?.modifierFlags.contains(.shift) != true else { return false }
+		onSubmit?(textView.string)
+		return true
 	}
 
 	func textDidChange(_ notification: Notification) {
