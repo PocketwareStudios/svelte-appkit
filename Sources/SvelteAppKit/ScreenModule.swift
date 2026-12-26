@@ -14,6 +14,12 @@ final class ScreenModule: NativeModule {
 		case "keepAwake":
 			setKeepAwake((args.first as? Bool) ?? true)
 			reply.resolve()
+		case "setAppearance":
+			let mode = args.first as? String ?? "system"
+			DispatchQueue.main.async {
+				NSApp.appearance = mode == "dark" ? NSAppearance(named: .darkAqua) : mode == "light" ? NSAppearance(named: .aqua) : nil
+				reply.resolve(true)
+			}
 		case "openUrl":
 			guard let text = args.first as? String, let url = URL(string: text), ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") else {
 				return reply.reject("bad-url", "openUrl takes an http(s) or mailto: URL")

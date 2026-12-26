@@ -47,6 +47,16 @@ export async function shareText(text: string): Promise<boolean> {
 	return (await callNative('screen', 'shareText', text)) === true;
 }
 
+/**
+ * Makes this app light or dark, or follows the system again (`system`). Every svelte-appkit host handles
+ * its native views' colors (`label`, `secondary`, `light-dark(…)`, the system controls). Resolves whether it
+ * could: false where the host has no screen module, and on Android before 12.
+ */
+export async function setAppearance(mode: 'light' | 'dark' | 'system'): Promise<boolean> {
+	if (!hasNativeModule('screen')) return false;
+	return (await callNative('screen', 'setAppearance', mode)) === true;
+}
+
 /** Stops (`true`) or allows (`false`) the screen going to sleep. Resolves false where the host has no such module. */
 export async function keepScreenAwake(on = true): Promise<boolean> {
 	if (!hasNativeModule('screen')) return false;
