@@ -32,11 +32,18 @@ final class UIKitTestDriver: SelfTestDriver {
 		return field != nil || area != nil
 	}
 
+	/// A button titled `title`, or a box with an `onclick` that holds a label with that text (or an icon with that `alt`).
 	func click(_ title: String) -> Bool {
-		guard let button = controls(NodeButton.self).first(where: { $0.label == title }) else {
-			return false
+		if let button = controls(NodeButton.self).first(where: { $0.label == title }) {
+			button.sendActions(for: .primaryActionTriggered)
+			return true
 		}
-		button.sendActions(for: .primaryActionTriggered)
+		let box = controls(BoxView.self).first { box in
+			box.tap != nil && (controls(UILabel.self, in: box).contains { $0.text == title }
+				|| controls(ImageBox.self, in: box).contains { $0.accessibilityLabel == title })
+		}
+		guard let tap = box?.tap else { return false }
+		tap.trigger()
 		return true
 	}
 

@@ -168,6 +168,8 @@ const steps: [name: string, action: () => Promise<void> | void, check: (step: Ch
 		c.ok(/<overlay> \[\d+,\d+ 200×\d+\]/.test(test<string>('tree')), 'the drawer is not 200 wide');
 		c.ok(test('visible', 'Drawer open'), 'drawer text not on screen');
 	}],
+	// A box with an `onclick` is tappable: the row holding the icon and "Drawer open".
+	['17b-box-tapped', () => click('Drawer open'), (c) => c.expect('"Taps: 1"')],
 	['18-drawer-closed', () => click('Close drawer'), (c) => {
 		c.absent('<overlay>'); c.absent('Drawer open');
 	}],

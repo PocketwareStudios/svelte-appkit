@@ -16,6 +16,7 @@
 	let sortOrder = $state('Newest');
 	let logLines = $state<string[]>([]);
 	let drawerOpen = $state(false);
+	let drawerTaps = $state(0);
 	// A webview: the page tells the app it is ready, and answers what the app posts to it.
 	let webLog = $state('waiting');
 	const probePage = `<!doctype html><meta name=viewport content="width=device-width"><body style="margin:0;font:12px sans-serif;color:gray">web view
@@ -152,10 +153,11 @@ window.addEventListener('message', function (e) { appkit.postMessage('pong: ' + 
 	{#if drawerOpen}
 		<overlay edge="right" width={200} padding={12} gap={8} background="#2b2b30" onclose={() => (drawerOpen = false)}>
 			<!-- an icon from the set, tinted -->
-			<box direction="row" gap={8} align="center">
+			<box direction="row" gap={8} align="center" onclick={() => drawerTaps++}>
 				<img src={iconSrc('menu')} tint="#ffffff" width={20} height={20} alt="Menu icon" />
 				<text color="#ffffff">Drawer open</text>
 			</box>
+			<text color="#ffffff" size={12}>Taps: {drawerTaps}</text>
 			<button onclick={() => (drawerOpen = false)}>Close drawer</button>
 		</overlay>
 	{/if}

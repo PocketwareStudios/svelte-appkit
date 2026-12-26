@@ -87,9 +87,14 @@ class SelfTest(
     private fun field(): EditText? =
         controls<EditText>().firstOrNull { placeholder.isEmpty() || it.hint?.toString() == placeholder }
 
+    /** A button titled `title`, or a box with an `onclick` that holds a label with that text (or an icon with that `alt`). */
     private fun clickButton(title: String): Boolean {
-        val button = controls<Button>().firstOrNull { it !is CompoundButton && it.text.toString() == title } ?: return false
-        return button.performClick()
+        val button = controls<Button>().firstOrNull { it !is CompoundButton && it.text.toString() == title }
+        if (button != null) return button.performClick()
+        val box = controls<BoxLayout>().firstOrNull { box ->
+            box.hasOnClickListeners() && allViews(box).any { (it is TextView && it.text.toString() == title) || (it is ImageBox && it.contentDescription?.toString() == title) }
+        } ?: return false
+        return box.performClick()
     }
 
     /** `dark`, `light` or `auto` (the system's), for this app only. Arrives as a configuration change. */
