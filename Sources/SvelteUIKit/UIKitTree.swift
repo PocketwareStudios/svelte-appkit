@@ -640,8 +640,6 @@ final class ScrollBox: UIScrollView, PaintedView {
 
 	required init?(coder: NSCoder) { fatalError("not used") }
 }
-#endif
-
 
 /// `textarea`: several lines of editable text (UITextView). `rows` is the height in lines (it scrolls
 /// past that); Return adds a line. `input` fires on each edit by the user.
@@ -690,3 +688,4 @@ final class NodeTextArea: UITextView, UITextViewDelegate {
 		if !fromJS { onInput(textView.text) }
 	}
 }
+#endif
