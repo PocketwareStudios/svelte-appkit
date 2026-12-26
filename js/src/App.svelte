@@ -71,10 +71,10 @@ window.addEventListener('message', function (e) { appkit.postMessage('pong: ' + 
 			<button onclick={() => count--}>−</button>
 			<text size={16} weight="medium">Count: {count}</text>
 			<button onclick={() => count++}>+</button>
+			{#if count !== 0}
+				<text color={count > 0 ? 'accent' : '#c0392b'}>{count > 0 ? 'Positive' : 'Negative'}</text>
+			{/if}
 		</box>
-		{#if count !== 0}
-			<text color={count > 0 ? 'accent' : '#c0392b'}>{count > 0 ? 'Positive' : 'Negative'}</text>
-		{/if}
 	{/if}
 
 	<box direction="row" gap={8} align="center">
@@ -130,7 +130,7 @@ window.addEventListener('message', function (e) { appkit.postMessage('pong: ' + 
 	<!-- stick="end": a log that follows its newest line. -->
 	<box direction="row" gap={8} align="center">
 		<button onclick={() => logLines.push(`Line ${logLines.length + 1}`)}>Log line</button>
-		<scroll stick="end" height={48} grow>
+		<scroll stick="end" height={36} grow>
 			{#each logLines as line (line)}
 				<text size={12}>{line}</text>
 			{/each}
