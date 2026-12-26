@@ -96,8 +96,8 @@ window.addEventListener('message', function (e) { appkit.postMessage('pong: ' + 
 		<text color="secondary">{lockCode.length} digits</text>
 	</box>
 
-	<box gap={4}>
-		<textarea rows={1} placeholder="A note (Return adds a line)" value={note} oninput={(e) => (note = e.currentTarget.value)} />
+	<box direction="row" gap={8} align="center">
+		<textarea rows={1} placeholder="A note (Return adds a line)" value={note} oninput={(e) => (note = e.currentTarget.value)} grow />
 		<text color="secondary">{note.length} characters, {note.split('\n').length} lines</text>
 	</box>
 
