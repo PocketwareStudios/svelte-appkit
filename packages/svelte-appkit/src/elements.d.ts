@@ -15,6 +15,8 @@ declare module 'svelte/elements' {
 		/** take the remaining space along the parent box's axis */
 		grow?: boolean;
 		width?: number;
+		/** At most this wide, centered when its column is wider (a child of a column). */
+		maxWidth?: number;
 		height?: number;
 	}
 

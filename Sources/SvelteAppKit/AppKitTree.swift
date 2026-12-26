@@ -29,6 +29,9 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 	private var kinds: [Int: String] = [:]
 	private var grows: Set<Int> = []
 	private var sizeConstraints: [Int: [String: NSLayoutConstraint]] = [:]
+	/// `maxWidth` of each box, and its "at most this wide" constraint (a child of a column: centered when the column is wider).
+	private var maxWidths: [Int: Double] = [:]
+	private var maxConstraints: [Int: NSLayoutConstraint] = [:]
 	/// `align` of each box (nil: fill for columns, center for rows).
 	private var crossAlign: [Int: String] = [:]
 	/// `justify` of each box: where its children go when none of them grows.
@@ -173,6 +176,8 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		crossAlign[id] = nil
 		mainAlign[id] = nil
 		fillConstraints[id] = nil
+		maxWidths[id] = nil
+		maxConstraints.removeValue(forKey: id)?.isActive = false
 		scrollExtents[id] = nil
 		grows.remove(id)
 		sizeConstraints[id] = nil
@@ -257,11 +262,19 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		let horizontal = stack.orientation == .horizontal
 		let align = crossAlign[id]
 		let fill = align == "fill" || (align == nil && !horizontal)
-		stack.alignment = fill ? (horizontal ? .top : .leading) : Self.alignment(align, horizontal: horizontal)
+		// A child with a maxWidth stops filling at that width, so the column centers its children (the others still fill).
+		let capped = fill && !horizontal && stack.arrangedSubviews.contains { idOf($0).flatMap { maxWidths[$0] } != nil }
+		stack.alignment = capped ? .centerX : fill ? (horizontal ? .top : .leading) : Self.alignment(align, horizontal: horizontal)
 		let insets = stack.edgeInsets
 		for child in stack.arrangedSubviews {
 			guard let childId = idOf(child) else { continue }
 			fillConstraints.removeValue(forKey: childId)?.isActive = false
+			maxConstraints.removeValue(forKey: childId)?.isActive = false
+			if !horizontal, let max = maxWidths[childId] {
+				let limit = child.widthAnchor.constraint(lessThanOrEqualToConstant: max)
+				limit.isActive = true
+				maxConstraints[childId] = limit
+			}
 			guard fill else { continue }
 			let constraint = horizontal
 				? child.heightAnchor.constraint(equalTo: stack.heightAnchor, constant: -(insets.top + insets.bottom))
@@ -305,6 +318,10 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 			return
 		case "width", "height":
 			setSize(id, view, name, number)
+			return
+		case "maxWidth":
+			maxWidths[id] = number
+			if let parent = view.superview as? NSStackView, let parentId = idOf(parent) { layoutCrossAxis(parentId) }
 			return
 		case "background", "radius", "borderWidth", "borderColor", "hoverBackground":
 			guard let painted = view as? PaintedView else { break }
