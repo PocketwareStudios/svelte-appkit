@@ -171,6 +171,7 @@ final class UIKitTree: NativeTree {
 		}
 		applyGrow(stack)
 		applyMaxWidths(id, stack)
+		hugAcross(id, stack)
 		if id == 0 { paintScreen() }
 	}
 
@@ -225,6 +226,7 @@ final class UIKitTree: NativeTree {
 			anyGrows = anyGrows || grows
 			// 999, not 750: UIButton's own layout outweighs 750, and it would stretch instead.
 			view.setContentHuggingPriority(grows ? .init(1) : .init(999), for: stack.axis)
+			if stack.axis == .horizontal, view is NodeLabel { view.setContentCompressionResistancePriority(grows ? .init(700) : .init(750), for: .horizontal) }
 			fits.removeValue(forKey: ObjectIdentifier(view))?.isActive = false
 			if !grows {
 				let fit = stack.axis == .vertical
@@ -235,6 +237,16 @@ final class UIKitTree: NativeTree {
 				fits[ObjectIdentifier(view)] = fit
 			}
 		}
+		// Growing siblings take equal shares (above their hugging, below everything else).
+		NSLayoutConstraint.deactivate(stack.shares)
+		let growing = stack.arrangedSubviews.filter { ids[ObjectIdentifier($0)].map(grows.contains) ?? false }
+		stack.shares = growing.dropFirst().map { view in
+			let share = stack.axis == .vertical ? view.heightAnchor.constraint(equalTo: growing[0].heightAnchor)
+				: view.widthAnchor.constraint(equalTo: growing[0].widthAnchor)
+			share.priority = .init(2)
+			return share
+		}
+		NSLayoutConstraint.activate(stack.shares)
 		// Spacers take the space the children leave: after them, or before and around (`justify`).
 		let between = stack.justify == "between" && stack.arrangedSubviews.filter { !($0 is Spacer) }.count > 1
 		let before = !anyGrows && (stack.justify == "end" || stack.justify == "center")
@@ -421,6 +433,7 @@ final class UIKitTree: NativeTree {
 			case "value": area.setFromJS(value.string ?? "")
 			case "placeholder": area.placeholderLabel.text = value.string
 			case "rows": area.rows = max(1, Int(value.number ?? 3))
+			case "bezel": area.backgroundColor = value.raw != nil && !value.isOn ? .clear : .secondarySystemBackground // styled: on its box's background
 			case "disabled": area.isEditable = !value.isOn
 			case "size", "weight": area.font = font(id, name, value)
 			case "color": area.textColor = value.string.flatMap(Self.color) ?? .label
@@ -483,6 +496,19 @@ final class UIKitTree: NativeTree {
 		default: stack.alignment = .fill
 		}
 		applyMaxWidths(id, stack)
+		hugAcross(id, stack)
+	}
+
+	/// What fills its box across doesn't hold the box to its own size: the labels of a growing column pulled it
+	/// back to their width, and a sibling took the free space.
+	private func hugAcross(_ id: Int, _ stack: UIStackView) {
+		let fills = crossAlign[id] == "fill" || (crossAlign[id] == nil && stack.axis == .vertical)
+		let across: NSLayoutConstraint.Axis = stack.axis == .horizontal ? .vertical : .horizontal
+		for child in stack.arrangedSubviews where !(child is Spacer) {
+			child.setContentHuggingPriority(fills ? .init(1) : .init(251), for: across)
+			// Text that fills a box wraps before the buttons next to that box are cut.
+			if stack.axis == .vertical, child is NodeLabel { child.setContentCompressionResistancePriority(fills ? .init(700) : .init(750), for: .horizontal) }
+		}
 	}
 
 	/// A column with a `maxWidth` child centers its children, each filling the column up to its own maximum
@@ -490,6 +516,7 @@ final class UIKitTree: NativeTree {
 	private func applyMaxWidths(_ id: Int, _ stack: UIStackView) {
 		NSLayoutConstraint.deactivate(maxConstraints.removeValue(forKey: id) ?? [])
 		let fills = stack.axis == .vertical && (crossAlign[id] == nil || crossAlign[id] == "fill")
+		if fills { stack.alignment = .fill } // the child with a maximum may be gone
 		guard fills, stack.arrangedSubviews.contains(where: { view in ids[ObjectIdentifier(view)].flatMap { maxWidths[$0] } != nil }) else { return }
 		stack.alignment = .center
 		var made: [NSLayoutConstraint] = []
@@ -703,7 +730,8 @@ final class NodeSelect: UIButton {
 	func sync() {
 		let current = wanted.flatMap { options.contains($0) ? $0 : nil } ?? options.first
 		selectedOption = current
-		menu = UIMenu(children: options.map { title in
+		// An empty menu throws with changesSelectionAsPrimaryAction (options that are still loading).
+		menu = options.isEmpty ? nil : UIMenu(children: options.map { title in
 			UIAction(title: title, state: title == current ? .on : .off) { [weak self] _ in self?.choose(title) }
 		})
 	}

@@ -68,6 +68,8 @@ final class TapGesture: UITapGestureRecognizer {
 
 /// `box`, and the column of a `scroll`.
 final class BoxView: UIStackView, PaintedView {
+	/// The equal shares of its growing children.
+	var shares: [NSLayoutConstraint] = []
 	let paint = Paint()
 	/// `justify`: where the children go when none of them grows.
 	var justify: String?
@@ -136,6 +138,12 @@ final class NodeButton: UIButton, PaintedView {
 		configuration = config
 	}
 
+	/// A point wider than UIKit says: placed on the pixel grid a fraction narrower, the title was cut ("Mu…").
+	override var intrinsicContentSize: CGSize {
+		let size = super.intrinsicContentSize
+		return CGSize(width: size.width.rounded(.up) + 1, height: size.height)
+	}
+
 	var isPressed: Bool { isHighlighted && isEnabled }
 	override var isHighlighted: Bool { didSet { showState() } }
 	override var isEnabled: Bool { didSet { showState() } }
@@ -164,11 +172,25 @@ final class NodeLabel: UILabel, PaintedView {
 	init() {
 		super.init(frame: .zero)
 		numberOfLines = 0
+		preferredMaxLayoutWidth = 100_000 // see intrinsicContentSize
 		font = .systemFont(ofSize: 17)
 		repaintOnThemeChange()
 	}
 
 	required init?(coder: NSCoder) { fatalError("not used") }
+
+	/// The width of the text on one line, and the height it takes at the width it got: with a width of its own
+	/// (preferredMaxLayoutWidth), UIStackView doesn't give texts side by side equal widths (its
+	/// "text-width-disambiguation", above their compression resistance: short words wrapped, buttons stretched).
+	/// In whole points: placed on the pixel grid a fraction narrower, the text wrapped.
+	override var intrinsicContentSize: CGSize {
+		let line = super.intrinsicContentSize
+		let width = bounds.width > 0 && bounds.width < line.width ? bounds.width : line.width
+		let height = textRect(forBounds: CGRect(x: 0, y: 0, width: width.rounded(.up), height: .greatestFiniteMagnitude), limitedToNumberOfLines: numberOfLines).height
+		return CGSize(width: line.width.rounded(.up), height: max(height, text?.isEmpty == false ? 0 : line.height).rounded(.up))
+	}
+
+	private var laidOutWidth: CGFloat = 0
 
 	override func textRect(forBounds bounds: CGRect, limitedToNumberOfLines lines: Int) -> CGRect {
 		let text = super.textRect(forBounds: bounds.inset(by: padding), limitedToNumberOfLines: lines)
@@ -179,6 +201,10 @@ final class NodeLabel: UILabel, PaintedView {
 
 	override func layoutSubviews() {
 		super.layoutSubviews()
+		if bounds.width != laidOutWidth {
+			laidOutWidth = bounds.width
+			invalidateIntrinsicContentSize() // another width, another height
+		}
 		repaint()
 	}
 }
