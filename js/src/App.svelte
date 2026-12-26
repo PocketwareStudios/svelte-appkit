@@ -126,6 +126,7 @@ window.addEventListener('message', function (e) { appkit.postMessage('pong: ' + 
 	<!-- stick="end": a log that follows its newest line. -->
 	<box direction="row" gap={8} align="center">
 		<button onclick={() => logLines.push(`Line ${logLines.length + 1}`)}>Log line</button>
+		<button onclick={() => (drawerOpen = true)}>Open drawer</button>
 		<scroll stick="end" height={36} grow>
 			{#each logLines as line (line)}
 				<text size={12}>{line}</text>
@@ -147,7 +148,6 @@ window.addEventListener('message', function (e) { appkit.postMessage('pong: ' + 
 	</box>
 
 	<!-- overlay: a drawer above the window's content; its scrim closes it. -->
-	<button onclick={() => (drawerOpen = true)}>Open drawer</button>
 	{#if drawerOpen}
 		<overlay edge="right" width={200} padding={12} gap={8} background="#2b2b30" onclose={() => (drawerOpen = false)}>
 			<text color="#ffffff">Drawer open</text>
