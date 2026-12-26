@@ -161,8 +161,17 @@ const steps: [name: string, action: () => Promise<void> | void, check: (step: Ch
 		c.ok(!test('visible', 'Chip 2'), 'second chip still visible after scrolling to the end');
 	}],
 	// A webview: its page posted 'ready', then answers what the app posts to it.
-	['17-webview-ready', () => waitForTree('"Web: ready"'), (c) => c.expect('"Web: ready"')],
-	['18-webview-answers', async () => {
+	// An overlay: a drawer over the window's content, listed after the app's own views, `width` wide, with working buttons.
+	['17-drawer-open', () => click('Open drawer'), (c) => {
+		c.expect('<overlay> '); c.expect('"Drawer open"'); c.expect('"Close drawer"');
+		c.ok(/<overlay> \[\d+,\d+ 200×\d+\]/.test(test<string>('tree')), 'the drawer is not 200 wide');
+		c.ok(test('visible', 'Drawer open'), 'drawer text not on screen');
+	}],
+	['18-drawer-closed', () => click('Close drawer'), (c) => {
+		c.absent('<overlay>'); c.absent('Drawer open');
+	}],
+	['19-webview-ready', () => waitForTree('"Web: ready"'), (c) => c.expect('"Web: ready"')],
+	['20-webview-answers', async () => {
 		ok(postToWebView('probe', 'ping'), 'no webview named "probe"');
 		await waitForTree('"Web: pong: ping"');
 	}, (c) => c.expect('"Web: pong: ping"')]

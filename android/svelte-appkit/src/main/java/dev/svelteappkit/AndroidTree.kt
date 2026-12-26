@@ -493,7 +493,11 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
     // MARK: debug
 
     /** The view tree as indented text, `<kind> [x,y w×h] ...` per line in dp (used by the self-test). */
-    fun describe(): String = StringBuilder().also { describe(root, 0, it) }.toString()
+    fun describe(): String = StringBuilder().also { out ->
+        describe(root, 0, out)
+        // Then each open `overlay`: they sit on the frame above the root, not under it.
+        for (id in overlayIds.sorted()) views[id]?.let { describe(it, 0, out) }
+    }.toString()
 
     private fun describe(view: View, depth: Int, out: StringBuilder) {
         val kind = ids[view]?.let { kinds[it] } ?: "?"

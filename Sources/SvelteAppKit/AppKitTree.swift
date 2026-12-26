@@ -642,7 +642,10 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 
 	// MARK: - Debug
 
-	func describe() -> String { describe(views[0]!, depth: 0) }
+	/// The app's views, then each open `overlay` (they hang on the window's content, not under the root).
+	func describe() -> String {
+		describe(views[0]!, depth: 0) + overlayIds.sorted().compactMap { views[$0] }.map { describe($0, depth: 0) }.joined()
+	}
 
 	private func describe(_ view: NSView, depth: Int) -> String {
 		let id = idOf(view)
