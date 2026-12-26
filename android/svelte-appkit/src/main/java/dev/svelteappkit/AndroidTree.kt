@@ -62,6 +62,8 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
     private val grows = HashSet<Int>()
     private val widths = HashMap<Int, Int>()
     private val heights = HashMap<Int, Int>()
+    /** `maxwidth` of each box, in px (a child of a column: at most this wide, centered when the column is wider). */
+    private val maxWidths = HashMap<Int, Int>()
     private val paints = HashMap<Int, Paint>()
 
     /** The `overlay` panels (in [views], but on the root's parent frame, not in a stack), with their scrim, edge and offsets. */
@@ -215,6 +217,7 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
         grows.remove(id)
         widths.remove(id)
         heights.remove(id)
+        maxWidths.remove(id)
         paints.remove(id)
     }
 
@@ -248,6 +251,7 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
     private fun layoutChildren(stack: BoxLayout) {
         val row = stack.orientation == LinearLayout.HORIZONTAL
         val align = stack.align ?: if (row) "center" else "fill"
+        stack.maxWidths.clear()
         for (i in 0 until stack.childCount) {
             val child = stack.getChildAt(i)
             val id = ids[child] ?: continue
@@ -276,6 +280,8 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
                 }
             }
             child.layoutParams = lp
+            // BoxLayout.onMeasure caps it once the column's width is known
+            if (!row && align == "fill" && w == null) maxWidths[id]?.let { stack.maxWidths[child] = it }
         }
     }
 
@@ -353,6 +359,11 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
                 val map = if (name == "width") widths else heights
                 val n = value.number
                 if (n == null) map.remove(id) else map[id] = dp(n)
+                return relayoutParent(view)
+            }
+            "maxwidth" -> {
+                val n = value.number
+                if (n == null) maxWidths.remove(id) else maxWidths[id] = dp(n)
                 return relayoutParent(view)
             }
             "background", "hoverBackground", "borderColor", "borderWidth", "radius" -> {
@@ -574,6 +585,22 @@ fun parseHexColor(value: String): Int? {
 /** `box`: a LinearLayout with `gap` (an empty divider between children) and `align`. */
 class BoxLayout(context: Context) : LinearLayout(context) {
     var align: String? = null
+
+    /** The column's children with a `maxWidth` (px): [onMeasure] gives them that width, centered, once the column is wider. */
+    val maxWidths = HashMap<View, Int>()
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (maxWidths.isNotEmpty() && orientation == VERTICAL && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+            val available = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
+            for ((child, max) in maxWidths) {
+                val lp = child.layoutParams as? LayoutParams ?: continue
+                val capped = available > max
+                lp.width = if (capped) max else ViewGroup.LayoutParams.MATCH_PARENT
+                lp.gravity = if (capped) Gravity.CENTER_HORIZONTAL else Gravity.NO_GRAVITY
+            }
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
 
     /** `sortable`: drag a child to reorder (see Sortable.kt). */
     var sortable: Sortable? = null

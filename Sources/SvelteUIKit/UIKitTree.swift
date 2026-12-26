@@ -39,6 +39,10 @@ final class UIKitTree: NativeTree {
 	private var fits: [ObjectIdentifier: NSLayoutConstraint] = [:]
 	private var crossAlign: [Int: String] = [:]
 	private var sizeConstraints: [Int: [String: NSLayoutConstraint]] = [:]
+	/// `maxwidth` of each box (a child of a column: at most this wide, centered when the column is wider), and the
+	/// constraints that make a column's children fill up to it.
+	private var maxWidths: [Int: Double] = [:]
+	private var maxConstraints: [Int: [NSLayoutConstraint]] = [:]
 	private var fonts: [Int: (size: CGFloat, weight: UIFont.Weight)] = [:]
 	/// Set once the JS runtime exists (events go back through it).
 	var onEvent: ((Int, String, [String: Any]) -> Void)?
@@ -141,6 +145,8 @@ final class UIKitTree: NativeTree {
 		kinds[id] = nil
 		grows.remove(id)
 		crossAlign[id] = nil
+		maxWidths[id] = nil
+		NSLayoutConstraint.deactivate(maxConstraints.removeValue(forKey: id) ?? [])
 		sizeConstraints[id] = nil
 		fonts[id] = nil
 	}
@@ -164,6 +170,7 @@ final class UIKitTree: NativeTree {
 			for view in wanted { stack.addArrangedSubview(view) }
 		}
 		applyGrow(stack)
+		applyMaxWidths(id, stack)
 		if id == 0 { paintScreen() }
 	}
 
@@ -288,6 +295,10 @@ final class UIKitTree: NativeTree {
 			return
 		case "width", "height":
 			setSize(id, view, name, value.number)
+			return
+		case "maxwidth":
+			maxWidths[id] = value.number
+			if let parent = view.superview as? UIStackView, let parentId = ids[ObjectIdentifier(parent)] { applyAlignment(parentId, parent) }
 			return
 		case "background", "radius", "borderWidth", "borderColor", "hoverBackground":
 			guard let painted = view as? PaintedView else { break }
@@ -471,6 +482,27 @@ final class UIKitTree: NativeTree {
 		case (_, true): stack.alignment = .center
 		default: stack.alignment = .fill
 		}
+		applyMaxWidths(id, stack)
+	}
+
+	/// A column with a `maxWidth` child centers its children, each filling the column up to its own maximum
+	/// (UIStackView's `.fill` would force every child to the full width).
+	private func applyMaxWidths(_ id: Int, _ stack: UIStackView) {
+		NSLayoutConstraint.deactivate(maxConstraints.removeValue(forKey: id) ?? [])
+		let fills = stack.axis == .vertical && (crossAlign[id] == nil || crossAlign[id] == "fill")
+		guard fills, stack.arrangedSubviews.contains(where: { view in ids[ObjectIdentifier(view)].flatMap { maxWidths[$0] } != nil }) else { return }
+		stack.alignment = .center
+		var made: [NSLayoutConstraint] = []
+		for child in stack.arrangedSubviews {
+			let fill = child.widthAnchor.constraint(equalTo: stack.layoutMarginsGuide.widthAnchor)
+			fill.priority = .init(999)
+			made.append(fill)
+			if let childId = ids[ObjectIdentifier(child)], let max = maxWidths[childId] {
+				made.append(child.widthAnchor.constraint(lessThanOrEqualToConstant: max))
+			}
+		}
+		NSLayoutConstraint.activate(made)
+		maxConstraints[id] = made
 	}
 
 	/// Loads `src` into the image view, then fires `load` (with the natural size, in pixels) or `error`.
