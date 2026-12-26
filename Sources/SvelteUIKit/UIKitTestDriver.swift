@@ -17,6 +17,12 @@ final class UIKitTestDriver: SelfTestDriver {
 		return view.subviews.flatMap { ($0 as? T).map { [$0] } ?? [] + controls(type, in: $0) }
 	}
 
+	/// Every box, nested ones too (`controls` stops at the first match in each branch, and boxes hold boxes).
+	private func boxes(in view: UIView? = nil) -> [BoxView] {
+		let view = view ?? window
+		return view.subviews.flatMap { ($0 as? BoxView).map { [$0] } ?? [] } + view.subviews.flatMap { boxes(in: $0) }
+	}
+
 	private var placeholder = ""
 	private var field: NodeField? {
 		controls(NodeField.self).first { placeholder.isEmpty || $0.placeholderText == placeholder }
@@ -38,7 +44,7 @@ final class UIKitTestDriver: SelfTestDriver {
 			button.sendActions(for: .primaryActionTriggered)
 			return true
 		}
-		let box = controls(BoxView.self).first { box in
+		let box = boxes().first { box in
 			box.tap != nil && (controls(UILabel.self, in: box).contains { $0.text == title }
 				|| controls(ImageBox.self, in: box).contains { $0.accessibilityLabel == title })
 		}
