@@ -50,6 +50,19 @@ extension PaintedView {
 	}
 }
 
+/// A tap recognizer that calls a closure.
+final class TapGesture: UITapGestureRecognizer {
+	private let handler: () -> Void
+
+	init(_ handler: @escaping () -> Void) {
+		self.handler = handler
+		super.init(target: nil, action: nil)
+		addTarget(self, action: #selector(fire))
+	}
+
+	@objc private func fire() { handler() }
+}
+
 /// `box`, and the column of a `scroll`.
 final class BoxView: UIStackView, PaintedView {
 	let paint = Paint()
@@ -57,6 +70,8 @@ final class BoxView: UIStackView, PaintedView {
 	var justify: String?
 	/// `sortable`: drag a child to reorder (see Sortable.swift).
 	var sortable: Sortable?
+	/// A box with an `onclick`: a tap that reaches it (a button or field inside takes its own).
+	var tap: TapGesture?
 
 	init() {
 		super.init(frame: .zero)

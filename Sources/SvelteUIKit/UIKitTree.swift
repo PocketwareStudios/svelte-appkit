@@ -323,6 +323,15 @@ final class UIKitTree: NativeTree {
 			case "justify":
 				stack.justify = value.string
 				applyGrow(stack)
+			case "clickable":
+				if value.isOn, stack.tap == nil {
+					let tap = TapGesture { [unowned self] in onEvent?(id, "click", [:]) }
+					stack.addGestureRecognizer(tap)
+					stack.tap = tap
+				} else if !value.isOn, let tap = stack.tap {
+					stack.removeGestureRecognizer(tap)
+					stack.tap = nil
+				}
 			case "sortable":
 				if value.isOn, stack.sortable == nil {
 					let sortable = Sortable(stack: stack)

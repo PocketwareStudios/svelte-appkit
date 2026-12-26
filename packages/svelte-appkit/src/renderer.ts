@@ -343,9 +343,20 @@ const renderer = createRenderer({
 		let set = el.listeners.get(type);
 		if (!set) el.listeners.set(type, (set = new Set()));
 		set.add(handler);
+		// A box with an `onclick` is tappable: the host only listens for taps on boxes that ask (a tap on a button inside
+		// it still goes to the button).
+		if (type === 'click' && el.name === 'box') {
+			el.attrs.set('clickable', true);
+			if (el.native) push(['attr', el.id, 'clickable', wire(true)]);
+		}
 	},
 	removeEventListener(el: RNode, type: string, handler: (event: unknown) => void) {
-		el.listeners.get(type)?.delete(handler);
+		const set = el.listeners.get(type);
+		set?.delete(handler);
+		if (type === 'click' && el.name === 'box' && set?.size === 0) {
+			el.attrs.delete('clickable');
+			if (el.native) push(['attr', el.id, 'clickable', null]);
+		}
 	}
 });
 

@@ -62,8 +62,16 @@ final class BoxView: NSStackView, PaintedView {
 	let paint = Paint()
 	/// `sortable`: drag a child to reorder (see Sortable.swift).
 	var sortable: Sortable?
+	/// A box with an `onclick`: a click that reaches it (a button or field inside takes its own).
+	var onClick: (() -> Void)?
 
 	override var isFlipped: Bool { true }
+
+	override func mouseDown(with event: NSEvent) {
+		if let onClick { onClick() } else { super.mouseDown(with: event) }
+	}
+
+	override func acceptsFirstMouse(for event: NSEvent?) -> Bool { onClick != nil }
 
 	override func layout() {
 		super.layout()

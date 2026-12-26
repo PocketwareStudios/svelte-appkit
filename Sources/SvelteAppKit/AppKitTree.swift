@@ -337,6 +337,8 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 			case "justify":
 				mainAlign[id] = string
 				setChildren(id, stack.arrangedSubviews.compactMap(idOf))
+			case "clickable":
+				(view as? BoxView)?.onClick = value.isOn ? { [unowned self] in onEvent?(id, "click", [:]) } : nil
 			case "sortable":
 				guard let box = view as? BoxView else { break }
 				if value.isOn, box.sortable == nil {
