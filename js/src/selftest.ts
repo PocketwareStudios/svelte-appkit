@@ -602,26 +602,31 @@ globalThis.__runSelfTest = async (options = {}) => {
 	} catch (error) {
 		failures.push(`self-test crashed: ${error}`);
 	}
+	console.log('self-test: network step');
 	try {
 		log += `── network (${options.server ?? 'no server'})\n${(await networkStep(options.server)).join('\n')}\n`;
 	} catch (error) {
 		failures.push(`network step crashed: ${error}`);
 	}
+	console.log('self-test: server step');
 	try {
 		log += `── server\n${(await serverStep()).join('\n')}\n`;
 	} catch (error) {
 		failures.push(`server step crashed: ${error}`);
 	}
+	console.log('self-test: discovery step');
 	try {
 		log += `── discovery\n${(await discoveryStep()).join('\n')}\n`;
 	} catch (error) {
 		failures.push(`discovery step crashed: ${error}`);
 	}
+	console.log('self-test: modules step');
 	try {
 		log += `── modules\n${(await modulesStep(options.server, options.platform)).join('\n')}\n`;
 	} catch (error) {
 		failures.push(`modules step crashed: ${error}`);
 	}
+	console.log('self-test: finishing');
 	log += failures.length ? `\nFAIL\n${failures.map((f) => `- ${f}`).join('\n')}\n` : '\nPASS\n';
 	test('finish', log);
 };

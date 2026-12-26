@@ -44,6 +44,7 @@ window.addEventListener('message', function (e) { appkit.postMessage('pong: ' + 
 </script>
 
 <box gap={12} padding={20} grow>
+	<!-- The logo and the counter's switch share a row: the self-test window is short. -->
 	<box direction="row" gap={12} align="center">
 		<img
 			src={logo}
@@ -57,24 +58,18 @@ window.addEventListener('message', function (e) { appkit.postMessage('pong: ' + 
 			}}
 			onerror={() => (logoInfo = 'logo failed')}
 		/>
-		<box gap={4} grow>
-			<text size={22} weight="bold">Svelte, natively</text>
-		</box>
-	</box>
-
-	<box direction="row" gap={8} align="center">
 		<toggle checked={showCounter} onchange={(e) => (showCounter = e.currentTarget.checked)} />
-		<text>Show the counter</text>
+		<text grow>Show the counter</text>
 	</box>
 	{#if showCounter}
 		<box direction="row" gap={8} align="center">
 			<button onclick={() => count--}>−</button>
 			<text size={16} weight="medium">Count: {count}</text>
 			<button onclick={() => count++}>+</button>
+			{#if count !== 0}
+				<text color={count > 0 ? 'accent' : '#c0392b'}>{count > 0 ? 'Positive' : 'Negative'}</text>
+			{/if}
 		</box>
-		{#if count !== 0}
-			<text color={count > 0 ? 'accent' : '#c0392b'}>{count > 0 ? 'Positive' : 'Negative'}</text>
-		{/if}
 	{/if}
 
 	<box direction="row" gap={8} align="center">
@@ -97,7 +92,7 @@ window.addEventListener('message', function (e) { appkit.postMessage('pong: ' + 
 
 	<box direction="row" gap={8} align="center">
 		<textarea rows={1} placeholder="A note (Return adds a line)" value={note} oninput={(e) => (note = e.currentTarget.value)} grow />
-		<text color="secondary">{note.length} characters, {note.split('\n').length} lines</text>
+		<text color="secondary">{note.length} chars</text>
 	</box>
 
 	<box direction="row" gap={8} align="center">
@@ -130,7 +125,7 @@ window.addEventListener('message', function (e) { appkit.postMessage('pong: ' + 
 	<!-- stick="end": a log that follows its newest line. -->
 	<box direction="row" gap={8} align="center">
 		<button onclick={() => logLines.push(`Line ${logLines.length + 1}`)}>Log line</button>
-		<scroll stick="end" height={48} grow>
+		<scroll stick="end" height={36} grow>
 			{#each logLines as line (line)}
 				<text size={12}>{line}</text>
 			{/each}
