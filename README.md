@@ -327,6 +327,19 @@ await shareText('Join us: ABCD-1234'); // the system share sheet (macOS: the sha
 user to allow pasting text that came from another app; Android 10+ lets only the app in front read the
 clipboard.
 
+Turning the screen, and the size it has (phones; a Mac answers false and has no size):
+
+```ts
+import { onScreenSize, setFullscreen, setOrientation } from 'svelte-appkit/device';
+await setOrientation('any');       // follow the device; 'landscape' / 'portrait' turn it now; 'default' = as the app started
+await setFullscreen(true);         // hide the status and navigation bars
+const off = onScreenSize(({ width, height }) => (landscape = width > height)); // now, and at every change
+```
+
+Android needs `orientation|screenSize|screenLayout` in the activity's `configChanges` (or it restarts). iOS
+needs a `SvelteViewController(host:orientations:)` as the window's root, and every orientation the app asks for
+in Info.plist's `UISupportedInterfaceOrientations`.
+
 ### Web views
 
 For what needs the DOM (a score renderer such as alphaTab, a karaoke display), a `webview` shows a page and
@@ -515,7 +528,7 @@ App.svelte ──► renderer.ts ──batch of ops──► NativeTree.swift �
 | -------- | ---------------- | ------------------------------------------------------------------------------------------------------------ |
 | `box`    | `NSStackView` / `UIStackView`    | `direction` (`column`\|`row`), `gap`, `padding`, `align` (`start`\|`center`\|`end`\|`fill`), `background`, `radius` |
 | `scroll` | `NSScrollView` / `UIScrollView` / `ScrollView` around a column (`direction="row"`: a row, scrolling horizontally) | `direction`, `stick` (`end`: starts at the end and follows growing content, for a chat log), `gap`, `padding`, `align`, `background`, `radius`. Has no size of its own: give it `grow` or `height` |
-| `text`   | `NSTextField` label / `UILabel`  | `size`, `weight`, `color` (`#hex`, `secondary`, `accent`, `label`); its text is all the text inside it      |
+| `text`   | `NSTextField` label / `UILabel`  | `size`, `weight`, `color` (`#hex`, `secondary`, `accent`, `label`), `lines` (at most that many, then an ellipsis); its text is all the text inside it |
 | `button` | `NSButton` / `UIButton`          | `disabled`; `onclick`                                                                                        |
 | `input`  | `NSTextField` / `UITextField`    | `value`, `placeholder`, `type` (`password` hides the text; `email` gets the email keyboard on iOS/Android); `oninput` (`e.currentTarget.value`), `onsubmit` (Return) |
 | `slider` | `NSSlider` / `UISlider`          | `value`, `min` (0), `max` (100), `step` (values snap to it), `disabled`; `oninput` while dragging, `onchange` on release (`e.currentTarget.value`) |

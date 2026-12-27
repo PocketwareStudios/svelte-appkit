@@ -2,6 +2,20 @@
 import UIKit
 @_exported import SvelteNativeCore
 
+/// The host's view: says when its size changes (the phone was turned).
+private final class ContentView: UIView {
+	var onSize: ((CGSize) -> Void)?
+	private var last = CGSize.zero
+
+	override func layoutSubviews() {
+		super.layoutSubviews()
+		guard bounds.size != last else { return }
+		last = bounds.size
+		// Later: JS must not change the views in the middle of their layout
+		DispatchQueue.main.async { [weak self] in self.map { $0.onSize?($0.bounds.size) } }
+	}
+}
+
 /// Runs a svelte-appkit bundle (the script built by the `svelte-appkit/vite` plugin) and shows it in
 /// a UIKit view. Use `view` as a view controller's view (or embed it), then load the script:
 ///
@@ -19,7 +33,7 @@ public final class SvelteHost {
 	private var testDriver: UIKitTestDriver?
 
 	public init() {
-		let content = UIView()
+		let content = ContentView()
 		content.backgroundColor = .systemBackground
 		let root = BoxView()
 		root.translatesAutoresizingMaskIntoConstraints = false
@@ -35,7 +49,9 @@ public final class SvelteHost {
 		tree = UIKitTree(root: root)
 		runtime = JSRuntime(tree: tree)
 		runtime.presentationWindow = { [weak content] in content?.window }
-		runtime.register(ScreenModule()) // svelte-appkit/device
+		let screen = ScreenModule()
+		runtime.register(screen) // svelte-appkit/device
+		content.onSize = { [weak screen] in screen?.sized($0) }
 		runtime.register(FilesModule()) // svelte-appkit/files
 		runtime.register(PushModule()) // svelte-appkit/push
 		tree.onEvent = { [unowned runtime] id, type, payload in runtime.dispatch(id: id, type: type, payload: payload) }

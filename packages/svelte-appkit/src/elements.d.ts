@@ -118,6 +118,8 @@ declare module 'svelte/elements' {
 	interface SVGAttributes<T> extends NativeLayout {
 		size?: number;
 		weight?: 'regular' | 'medium' | 'semibold' | 'bold';
+		/** at most this many lines, then an ellipsis (default: as many as it takes) */
+		lines?: number;
 		// `color` already exists: `#rrggbb`, or `secondary` / `accent` / `label` (system colors)
 	}
 	interface HTMLButtonAttributes extends NativeLayout {}

@@ -17,7 +17,7 @@ arrow-right play pause square skip-back skip-forward mic volume-2 sun moon searc
 share-2 clock map-pin circle-check circle-x rotate-ccw refresh-cw eye eye-off lock mail link external-link download upload
 star heart thumbs-up circle-help triangle-alert house list-music file-text drum guitar piano save
 crown scroll-text file-x shuffle rotate-cw sliders-horizontal circle-arrow-left flag metronome music-2
-repeat magnet folder-open
+repeat magnet folder-open maximize minimize
 `.split(/\s+/).filter(Boolean);
 
 // Not in Lucide: blabla v1's own, drawn the same way
