@@ -2,34 +2,45 @@
 // TextDecoder, atob or btoa. Used by fetch (web.ts) to carry binary bodies over the string bridge.
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-const LOOKUP = new Map([...ALPHABET].map((c, i) => [c, i]));
+/** Each character's 6 bits by its code; 255 for anything else. */
+const LOOKUP = new Uint8Array(128).fill(255);
+for (let i = 0; i < ALPHABET.length; i++) LOOKUP[ALPHABET.charCodeAt(i)] = i;
+
+// Long strings are built from pieces and joined: QuickJS copies the whole string at every `+=`, which is minutes for a megabyte.
+const PIECE = 3 * 1024; // a multiple of 3, so base64 pieces join without padding
 
 export function base64Encode(bytes: Uint8Array): string {
-	let out = '';
-	for (let i = 0; i < bytes.length; i += 3) {
-		const n = (bytes[i] << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0);
-		out += ALPHABET[(n >> 18) & 63] + ALPHABET[(n >> 12) & 63];
-		out += i + 1 < bytes.length ? ALPHABET[(n >> 6) & 63] : '=';
-		out += i + 2 < bytes.length ? ALPHABET[n & 63] : '=';
+	const pieces: string[] = [];
+	for (let start = 0; start < bytes.length; start += PIECE) {
+		const end = Math.min(bytes.length, start + PIECE);
+		let out = '';
+		for (let i = start; i < end; i += 3) {
+			const n = (bytes[i] << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0);
+			out += ALPHABET[(n >> 18) & 63] + ALPHABET[(n >> 12) & 63] + (i + 1 < bytes.length ? ALPHABET[(n >> 6) & 63] : '=') + (i + 2 < bytes.length ? ALPHABET[n & 63] : '=');
+		}
+		pieces.push(out);
 	}
-	return out;
+	return pieces.join('');
 }
 
+/** Characters that aren't base64 (line breaks, the padding) are skipped. */
 export function base64Decode(text: string): Uint8Array {
-	const clean = text.replace(/[^A-Za-z0-9+/]/g, '');
-	const bytes = new Uint8Array(Math.floor((clean.length * 3) / 4));
+	const bytes = new Uint8Array(Math.floor((text.length * 3) / 4));
 	let n = 0;
 	let bits = 0;
 	let at = 0;
-	for (const char of clean) {
-		n = (n << 6) | LOOKUP.get(char)!;
+	for (let i = 0; i < text.length; i++) {
+		const code = text.charCodeAt(i);
+		const six = code < 128 ? LOOKUP[code] : 255;
+		if (six === 255) continue;
+		n = ((n << 6) | six) & 0xffff;
 		bits += 6;
 		if (bits >= 8) {
 			bits -= 8;
 			bytes[at++] = (n >> bits) & 0xff;
 		}
 	}
-	return bytes;
+	return at === bytes.length ? bytes : bytes.slice(0, at);
 }
 
 export function utf8Encode(text: string): Uint8Array {
@@ -47,8 +58,13 @@ export function utf8Encode(text: string): Uint8Array {
 
 /** Invalid sequences become U+FFFD, as TextDecoder does without `fatal`. */
 export function utf8Decode(bytes: Uint8Array): string {
+	const pieces: string[] = [];
 	let out = '';
 	for (let i = 0; i < bytes.length; ) {
+		if (out.length >= PIECE) {
+			pieces.push(out);
+			out = '';
+		}
 		const b = bytes[i];
 		let need = 0;
 		let cp = 0;
@@ -83,5 +99,6 @@ export function utf8Decode(bytes: Uint8Array): string {
 		out += String.fromCodePoint(cp);
 		i += used;
 	}
-	return out;
+	pieces.push(out);
+	return pieces.join('');
 }
