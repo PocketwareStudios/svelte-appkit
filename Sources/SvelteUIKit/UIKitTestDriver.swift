@@ -132,7 +132,7 @@ final class UIKitTestDriver: SelfTestDriver {
 	}
 
 	func pick(_ option: String) -> Bool {
-		guard let select = controls(NodeSelect.self).first, select.options.contains(option) else { return false }
+		guard let select = controls(NodeSelect.self).first(where: { $0.options.contains(option) }) else { return false }
 		select.choose(option)
 		return true
 	}

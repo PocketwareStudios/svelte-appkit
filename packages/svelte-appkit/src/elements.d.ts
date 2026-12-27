@@ -150,7 +150,8 @@ declare module 'svelte/elements' {
 		grow?: boolean;
 	}
 	// <textarea>: several lines of text. `value`, `placeholder`, `disabled`, `oninput` (each edit);
-	// `rows` is its height in lines (default 3; it scrolls past that). Return adds a line.
+	// `rows` is its height in lines (default 3; it scrolls past that). Return adds a line; on the Mac, with
+	// `enterkeyhint="send"`, it fires `onsubmit` instead (Shift+Return adds the line).
 	interface HTMLTextareaAttributes extends NativeLayout {}
 	// <input>: `value`, `placeholder`, `oninput` (each keystroke) and `onsubmit` (Return).
 	// `type`: `password` hides the text (NSSecureTextField cell, isSecureTextEntry, a password

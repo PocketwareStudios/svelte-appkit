@@ -66,7 +66,10 @@ final class AppKitTestDriver: SelfTestDriver {
 	}
 
 	func submit() -> Bool {
-		if field == nil, area != nil { return false } // a textarea has no Return: click its button
+		if field == nil, let area { // Return only submits with enterkeyhint="send"
+			guard area.returnSends else { return false }
+			return area.textView(area.textView, doCommandBy: #selector(NSResponder.insertNewline(_:)))
+		}
 		guard let field else { return false }
 		return field.sendAction(field.action, to: field.target)
 	}
@@ -137,7 +140,7 @@ final class AppKitTestDriver: SelfTestDriver {
 	}
 
 	func pick(_ option: String) -> Bool {
-		guard let select = controls(NodeSelect.self).first, select.item(withTitle: option) != nil else { return false }
+		guard let select = controls(NodeSelect.self).first(where: { $0.item(withTitle: option) != nil }) else { return false }
 		select.selectItem(withTitle: option)
 		return select.sendAction(select.action, to: select.target)
 	}

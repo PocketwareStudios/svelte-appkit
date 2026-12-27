@@ -57,6 +57,16 @@ export async function setAppearance(mode: 'light' | 'dark' | 'system'): Promise<
 	return (await callNative('screen', 'setAppearance', mode)) === true;
 }
 
+/** Whether the app is shown dark now (its own choice, else the system's). Null where the host can't say: only the Mac does so far. */
+export async function isDark(): Promise<boolean | null> {
+	if (!hasNativeModule('screen')) return null;
+	try {
+		return (await callNative('screen', 'isDark')) === true;
+	} catch {
+		return null;
+	}
+}
+
 /** Stops (`true`) or allows (`false`) the screen going to sleep. Resolves false where the host has no such module. */
 export async function keepScreenAwake(on = true): Promise<boolean> {
 	if (!hasNativeModule('screen')) return false;

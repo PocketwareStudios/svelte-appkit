@@ -58,7 +58,7 @@ class SelfTest(
             "flipToggle" -> flipToggle()
             "slide" -> slide((arg as? Number)?.toDouble(), release = false)
             "release" -> slide(null, release = true)
-            "pick" -> controls<NodeSelect>().firstOrNull()?.pick(text) ?: false
+            "pick" -> controls<NodeSelect>().any { it.pick(text) }
             "scrollMetrics" -> scrollView()?.let {
                 "{\"visible\":${it.height / density},\"content\":${it.column.height / density}}"
             } ?: ""

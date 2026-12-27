@@ -38,6 +38,13 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 	private var mainAlign: [Int: String] = [:]
 	/// The constraint making a child fill its stack's cross axis, by child id.
 	private var fillConstraints: [Int: NSLayoutConstraint] = [:]
+	/// The constraints keeping a child that doesn't fill inside its stack's padding, across its axis, by child id.
+	private var insideConstraints: [Int: [NSLayoutConstraint]] = [:]
+	/// By stack: the equal shares of its growing children (see shareGrowth).
+	private var growthConstraints: [Int: [NSLayoutConstraint]] = [:]
+	/// How hard an element holds on to its natural size on each axis (see hugChildren).
+	private struct Hug: Equatable { var horizontal: Float = 250, vertical: Float = 250 }
+	private var hugs: [Int: Hug] = [:]
 	/// A scroll's constraint tying its document to the clip view across the scrolling axis (the width
 	/// of a vertical scroll, the height of a horizontal one).
 	private var scrollExtents: [Int: NSLayoutConstraint] = [:]
@@ -108,6 +115,9 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		case "text", "label":
 			let label = NodeLabel(wrappingLabelWithString: "")
 			label.isSelectable = false
+			// A wrapping label gives way at 250, below the stacks' hugging: a box hugging its text squeezed it to
+			// nothing. Still below the window's own size (500): a long text wraps rather than widening the window.
+			label.setContentCompressionResistancePriority(.init(480), for: .horizontal)
 			view = label
 		case "button":
 			let button = NodeButton(title: "", target: self, action: #selector(buttonClicked(_:)))
@@ -137,7 +147,9 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 			select.action = #selector(selectChanged(_:))
 			view = select
 		case "textarea":
-			view = NodeTextArea { [unowned self] value in onEvent?(id, "input", ["value": value]) }
+			let area = NodeTextArea { [unowned self] value in onEvent?(id, "input", ["value": value]) }
+			area.onSubmit = { [unowned self] value in onEvent?(id, "submit", ["value": value]) }
+			view = area
 		case "toggle":
 			let toggle = NodeSwitch()
 			toggle.nodeId = id
@@ -176,6 +188,9 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 		crossAlign[id] = nil
 		mainAlign[id] = nil
 		fillConstraints[id] = nil
+		insideConstraints[id] = nil
+		growthConstraints[id] = nil
+		hugs[id] = nil
 		maxWidths[id] = nil
 		maxConstraints.removeValue(forKey: id)?.isActive = false
 		scrollExtents[id] = nil
@@ -204,28 +219,65 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 			}
 			for view in wanted { stack.addArrangedSubview(view) }
 		}
-		// `grow`: lowest hugging along the stack's axis, so the element takes the free space. The
-		// stack then has to fill (gravity areas would keep every child at its natural size). Its
-		// siblings then hug harder than the default (250): what a growing child holds can pull at
-		// 250 too (a scroll's labels, stretched to its width), and the free space went to a sibling.
-		let axis: NSLayoutConstraint.Orientation = stack.orientation == .horizontal ? .horizontal : .vertical
 		let anyGrows = ids.contains { grows.contains($0) }
-		for childId in ids {
-			guard let view = views[childId] else { continue }
-			let grows = grows.contains(childId)
-			let priority: NSLayoutConstraint.Priority = grows ? .init(1) : anyGrows ? .init(300) : .init(250)
-			view.setContentHuggingPriority(priority, for: axis)
-			// A nested stack hugs its content by its own priority, not by content hugging: without
-			// this, `grow` on a box does nothing, and a box that doesn't grow can still stretch.
-			(view as? NSStackView)?.setHuggingPriority(grows ? priority : anyGrows ? .init(300) : .init(260), for: axis)
-		}
 		let justify = mainAlign[id]
 		stack.distribution = anyGrows ? .fill : justify == "between" ? .equalSpacing : .gravityAreas
 		if !anyGrows, justify != "between" {
 			let gravity: NSStackView.Gravity = justify == "center" ? .center : justify == "end" ? .trailing : .leading
-			if stack.views(in: gravity) != wanted { stack.setViews(wanted, in: gravity) }
+			if stack.views(in: gravity) != wanted {
+				// Out of the other areas first: a view in two of them is laid out next to itself, squeezed to nothing.
+				for other in [NSStackView.Gravity.leading, .center, .trailing] where other != gravity { stack.setViews([], in: other) }
+				stack.setViews(wanted, in: gravity)
+			}
 		}
+		shareGrowth(id)
 		layoutCrossAxis(id)
+	}
+
+	/// Growing siblings take equal shares; without this AppKit gives all the free space to one of them. Above
+	/// their hugging (1), below everything else: a sibling that needs more for its content still gets it.
+	private func shareGrowth(_ id: Int) {
+		NSLayoutConstraint.deactivate(growthConstraints.removeValue(forKey: id) ?? [])
+		guard let stack = stack(for: id) else { return }
+		let growing = stack.arrangedSubviews.filter { idOf($0).map(grows.contains) ?? false }
+		guard growing.count > 1, let first = growing.first else { return }
+		let shares = growing.dropFirst().map { view in
+			stack.orientation == .horizontal ? view.widthAnchor.constraint(equalTo: first.widthAnchor) : view.heightAnchor.constraint(equalTo: first.heightAnchor)
+		}
+		for share in shares { share.priority = .init(2) }
+		NSLayoutConstraint.activate(shares)
+		growthConstraints[id] = shares
+	}
+
+	/// How hard each child holds on to its natural size, along the stack and across it.
+	///
+	/// A box only hugs its content: when that content gives way first, both are stretched. So a child holds
+	/// harder than its box (on a tie it may stretch), and what fills a box that grows gives way like that box does.
+	private func hugChildren(_ id: Int) {
+		guard let stack = stack(for: id) else { return }
+		let horizontal = stack.orientation == .horizontal
+		let own = stack === views[id] ? hugs[id] ?? Hug() : Hug() // a scroll's column doesn't follow the scroll
+		let children = stack.arrangedSubviews.compactMap { view in idOf(view).map { ($0, view) } }
+		let anyGrows = children.contains { grows.contains($0.0) }
+		let fill = crossAlign[id] == "fill" || (crossAlign[id] == nil && !horizontal)
+		for (childId, view) in children {
+			let nested = view as? NSStackView
+			// `grow`: the lowest, so it takes the free space. Its siblings hold harder than the default (250),
+			// which what a growing child holds can pull at too (a scroll's labels).
+			let along: Float = grows.contains(childId) ? 1 : max(anyGrows ? 300 : nested != nil ? 260 : 250, (horizontal ? own.horizontal : own.vertical) + 1)
+			// Not filling: a leaf above a stack (on a tie the child was stretched, its text at the top).
+			let ownAcross = horizontal ? own.vertical : own.horizontal
+			let across = fill ? ownAcross : max(400, ownAcross + 1) + (nested != nil ? 0 : 10)
+			let hug = horizontal ? Hug(horizontal: along, vertical: across) : Hug(horizontal: across, vertical: along)
+			view.setContentHuggingPriority(.init(hug.horizontal), for: .horizontal)
+			view.setContentHuggingPriority(.init(hug.vertical), for: .vertical)
+			// A nested stack hugs its content by its own priority, not by content hugging.
+			nested?.setHuggingPriority(.init(hug.horizontal), for: .horizontal)
+			nested?.setHuggingPriority(.init(hug.vertical), for: .vertical)
+			guard hugs[childId] != hug else { continue }
+			hugs[childId] = hug
+			if nested != nil { hugChildren(childId) }
+		}
 	}
 
 	/// Puts an overlay's scrim and panel on the window's content view, above the app, and places the panel.
@@ -275,14 +327,29 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 				limit.isActive = true
 				maxConstraints[childId] = limit
 			}
-			guard fill else { continue }
+			NSLayoutConstraint.deactivate(insideConstraints.removeValue(forKey: childId) ?? [])
+			guard fill else {
+				// NSStackView pulls its edges to its children by its hugging alone: the padding was lost and small
+				// children were stretched. A child keeps its own size (hugChildren), and the padding stays around it.
+				let inside = horizontal
+					? [child.topAnchor.constraint(greaterThanOrEqualTo: stack.topAnchor, constant: insets.top),
+					   child.bottomAnchor.constraint(lessThanOrEqualTo: stack.bottomAnchor, constant: -insets.bottom)]
+					: [child.leadingAnchor.constraint(greaterThanOrEqualTo: stack.leadingAnchor, constant: insets.left),
+					   child.trailingAnchor.constraint(lessThanOrEqualTo: stack.trailingAnchor, constant: -insets.right)]
+				for constraint in inside { constraint.priority = .init(490) }
+				NSLayoutConstraint.activate(inside)
+				insideConstraints[childId] = inside
+				continue
+			}
 			let constraint = horizontal
 				? child.heightAnchor.constraint(equalTo: stack.heightAnchor, constant: -(insets.top + insets.bottom))
 				: child.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -(insets.left + insets.right))
-			constraint.priority = .init(999)
+			// A capped child can't fill a wider column: below the window's own size (500), or AppKit shrinks the window to the cap.
+			constraint.priority = !horizontal && maxWidths[childId] != nil ? .init(490) : .init(999)
 			constraint.isActive = true
 			fillConstraints[childId] = constraint
 		}
+		hugChildren(id)
 	}
 
 	func setAttribute(_ id: Int, _ name: String, _ value: AttributeValue) {
@@ -405,6 +472,8 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 			switch name {
 			case "value": area.setFromJS(string ?? "")
 			case "placeholder": area.placeholder.stringValue = string ?? ""
+			case "bezel": area.styled = value.raw != nil && !value.isOn
+			case "enterkeyhint": area.returnSends = string == "send"
 			case "rows": area.rows = max(1, Int(number ?? 3))
 			case "disabled": area.textView.isEditable = !value.isOn
 			case "size": area.textView.font = .systemFont(ofSize: CGFloat(number ?? 13))
@@ -861,6 +930,17 @@ final class NodeTextArea: NSScrollView, NSTextViewDelegate {
 	let textView = NSTextView()
 	let placeholder = NSTextField(labelWithString: "")
 	var rows = 3 { didSet { invalidateIntrinsicContentSize() } }
+	/// Drawn by the box around it: no border, no background of its own.
+	var styled = false {
+		didSet {
+			borderType = styled ? .noBorder : .bezelBorder
+			drawsBackground = !styled
+			textView.drawsBackground = !styled
+		}
+	}
+	/// `enterkeyhint="send"`: Return fires `submit`, Shift+Return adds a line.
+	var returnSends = false
+	var onSubmit: ((String) -> Void)?
 	private let onInput: (String) -> Void
 	private var fromJS = false
 
@@ -902,6 +982,13 @@ final class NodeTextArea: NSScrollView, NSTextViewDelegate {
 		textView.string = text
 		fromJS = false
 		placeholder.isHidden = !text.isEmpty
+	}
+
+	func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+		guard returnSends, selector == #selector(NSResponder.insertNewline(_:)),
+			  NSApp.currentEvent?.modifierFlags.contains(.shift) != true else { return false }
+		onSubmit?(textView.string)
+		return true
 	}
 
 	func textDidChange(_ notification: Notification) {
