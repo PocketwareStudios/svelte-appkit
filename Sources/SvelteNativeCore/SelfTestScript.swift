@@ -32,7 +32,7 @@ public protocol SelfTestDriver: AnyObject {
 	/// Moves the first slider to `value` the way a drag does (continuous action); with `release`,
 	/// ends the drag instead (the release action, at the current value).
 	func slide(to value: Double?, release: Bool) -> Bool
-	/// Picks `option` in the first select the way the user does (the control's action).
+	/// Picks `option` in the first select that offers it, the way the user does (the control's action).
 	func pick(_ option: String) -> Bool
 	/// Switches the app to the `dark` or `light` appearance, or back to the system's (`auto`).
 	func setAppearance(_ name: String) -> Bool

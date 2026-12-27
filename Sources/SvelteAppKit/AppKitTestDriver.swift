@@ -140,7 +140,7 @@ final class AppKitTestDriver: SelfTestDriver {
 	}
 
 	func pick(_ option: String) -> Bool {
-		guard let select = controls(NodeSelect.self).first, select.item(withTitle: option) != nil else { return false }
+		guard let select = controls(NodeSelect.self).first(where: { $0.item(withTitle: option) != nil }) else { return false }
 		select.selectItem(withTitle: option)
 		return select.sendAction(select.action, to: select.target)
 	}
