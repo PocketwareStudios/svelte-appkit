@@ -521,6 +521,9 @@ final class AppKitTree: NSObject, NativeTree, NSTextFieldDelegate {
 			switch name {
 			case "size", "weight": Self.setFont(label, name, value)
 			case "padding": Self.setPadding(label, Self.insets(value))
+			case "lines":
+				label.maximumNumberOfLines = max(0, Int(value.number ?? 0))
+				label.cell?.truncatesLastVisibleLine = label.maximumNumberOfLines > 0
 			case "textAlign": label.alignment = Self.textAlignment(string)
 			case "color": label.textColor = string.flatMap(Self.color) ?? .labelColor
 			default: break

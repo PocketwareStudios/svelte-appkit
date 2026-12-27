@@ -467,6 +467,9 @@ final class UIKitTree: NativeTree {
 			case "size", "weight": label.font = font(id, name, value)
 			case "color": label.textColor = value.string.flatMap(Self.color) ?? .label
 			case "padding": label.padding = Self.insets(value)
+			case "lines":
+				label.numberOfLines = max(0, Int(value.number ?? 0))
+				label.invalidateIntrinsicContentSize()
 			case "textAlign": label.textAlignment = Self.textAlignment(value.string)
 			default: break
 			}

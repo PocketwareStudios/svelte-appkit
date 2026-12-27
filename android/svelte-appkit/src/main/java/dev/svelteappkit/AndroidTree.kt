@@ -461,7 +461,11 @@ class AndroidTree(private val context: Context, root: BoxLayout) {
                 else -> setTextStyle(id, name, value)
             }
             is Button -> if (name == "disabled") view.isEnabled = !value.isOn else setTextStyle(id, name, value)
-            is TextView -> setTextStyle(id, name, value)
+            is TextView -> if (name == "lines") {
+                val lines = value.number?.toInt() ?: 0
+                view.maxLines = if (lines > 0) lines else Int.MAX_VALUE
+                view.ellipsize = if (lines > 0) android.text.TextUtils.TruncateAt.END else null
+            } else setTextStyle(id, name, value)
         }
     }
 

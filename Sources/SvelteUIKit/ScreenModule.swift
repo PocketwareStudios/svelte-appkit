@@ -6,12 +6,35 @@ import UIKit
 /// dimming and locking while the app is in front (`isIdleTimerDisabled`), e.g. while hosting a session.
 final class ScreenModule: NativeModule {
 	let name = "screen"
+	private weak var host: ModuleHost?
+	private var size: [String: Any]?
+
+	func attach(to host: ModuleHost) { self.host = host }
+
+	/// The app's view got this size: tells JS.
+	func sized(_ size: CGSize) {
+		let value: [String: Any] = ["width": Double(size.width), "height": Double(size.height)]
+		self.size = value
+		host?.emit("size", value)
+	}
+
+	private var controller: SvelteViewController? { (host?.window as? UIWindow)?.rootViewController as? SvelteViewController }
 
 	func call(_ method: String, args: [Any], reply: ModuleReply) {
 		switch method {
 		case "keepAwake":
 			UIApplication.shared.isIdleTimerDisabled = (args.first as? Bool) ?? true
 			reply.resolve()
+		case "size":
+			reply.resolve(size)
+		case "setOrientation":
+			guard let controller else { return reply.resolve(false) }
+			controller.setOrientation(args.first as? String ?? "default")
+			reply.resolve(true)
+		case "setFullscreen":
+			guard let controller else { return reply.resolve(false) }
+			controller.setFullscreen((args.first as? Bool) ?? true)
+			reply.resolve(true)
 		case "setAppearance":
 			let mode = args.first as? String ?? "system"
 			DispatchQueue.main.async {

@@ -42,7 +42,10 @@ class SvelteHost(private val activity: Activity, fitSystemWindows: Boolean = tru
         tree = AndroidTree(activity, root)
         runtime = JSRuntime(activity.applicationContext, tree)
         runtime.modules.activity = activity
-        runtime.register(ScreenModule()) // svelte-appkit/device
+        val screen = ScreenModule()
+        runtime.register(screen) // svelte-appkit/device
+        // Posted: JS must not change the views in the middle of their layout
+        frame.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> v.post { screen.sized(v.width, v.height) } }
         runtime.register(FilesModule()) // svelte-appkit/files
         runtime.register(BackgroundModule()) // svelte-appkit/device keepRunning
         tree.onEvent = { id, type, payload -> runtime.dispatch(id, type, payload) }

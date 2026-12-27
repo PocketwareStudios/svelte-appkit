@@ -67,6 +67,57 @@ export async function isDark(): Promise<boolean | null> {
 	}
 }
 
+export type ScreenOrientation = 'default' | 'any' | 'portrait' | 'landscape';
+export interface ScreenSize {
+	width: number;
+	height: number;
+}
+
+/**
+ * Which ways up the app may be shown: `any` follows the device (and the user's rotation lock), `portrait` and
+ * `landscape` turn the screen that way now, whatever the lock says, and `default` is what the app started with.
+ * Resolves whether the host could: false on a Mac, and on iOS unless the app's view controller is a
+ * `SvelteViewController` (its Info.plist must list the orientations too).
+ */
+export async function setOrientation(orientation: ScreenOrientation): Promise<boolean> {
+	return screenCall('setOrientation', orientation);
+}
+
+/** Hides (`true`) the system's bars around the app, on iOS and Android 11+. Resolves false where the host can't (as `setOrientation`). */
+export async function setFullscreen(on: boolean): Promise<boolean> {
+	return screenCall('setFullscreen', on);
+}
+
+/** Calls `listener` with the size of the app's view (points / dp), now and whenever it changes: a phone that was turned. Returns the function that stops it. */
+export function onScreenSize(listener: (size: ScreenSize) => void): () => void {
+	let heard = false;
+	let stopped = false;
+	const off = onNativeEvent('screen', 'size', (size) => {
+		heard = true;
+		listener(size as ScreenSize);
+	});
+	if (hasNativeModule('screen')) {
+		callNative('screen', 'size').then(
+			(size) => !heard && !stopped && size && listener(size as ScreenSize),
+			() => {} // an older host
+		);
+	}
+	return () => {
+		stopped = true;
+		off();
+	};
+}
+
+/** A yes/no method of the screen module; an older host that doesn't have it says no. */
+async function screenCall(method: string, arg: unknown): Promise<boolean> {
+	if (!hasNativeModule('screen')) return false;
+	try {
+		return (await callNative('screen', method, arg)) === true;
+	} catch {
+		return false;
+	}
+}
+
 /** Stops (`true`) or allows (`false`) the screen going to sleep. Resolves false where the host has no such module. */
 export async function keepScreenAwake(on = true): Promise<boolean> {
 	if (!hasNativeModule('screen')) return false;
