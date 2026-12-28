@@ -2,7 +2,7 @@
 import AppKit
 import SvelteNativeCore
 
-/// The built-in `files` native module (svelte-appkit/files): `pick({ types, maxBytes })` opens an
+/// The built-in `files` native module (svelte-appkit/files): `pick({ types, maxBytes, maxPixels })` opens an
 /// open panel and answers with the chosen file's `{ name, type, size, data }` (base64), or null when
 /// the user cancels.
 final class FilesModule: NativeModule {
@@ -21,7 +21,7 @@ final class FilesModule: NativeModule {
 		panel.allowedContentTypes = FilePicking.contentTypes(options.types)
 		panel.begin { [weak self] response in
 			self?.busy = false
-			if response == .OK, let url = panel.url { FilePicking.answer(reply, url: url, maxBytes: options.maxBytes) }
+			if response == .OK, let url = panel.url { FilePicking.answer(reply, url: url, options: options) }
 			else { reply.resolve(nil) }
 		}
 	}
