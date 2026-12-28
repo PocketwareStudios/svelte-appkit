@@ -17,6 +17,11 @@ export interface PickFileOptions {
 	types?: string[];
 	/** Default 50 MB. */
 	maxBytes?: number;
+	/** A picture comes back as a JPEG whose longest side is at most this (whatever it was: HEIC, PNG…), upright and without its
+	 *  metadata. `maxBytes` is about the original. */
+	maxPixels?: number;
+	/** iPhone: pick from the photo library instead of Files (pictures only). The others' pickers show both. */
+	photos?: boolean;
 }
 
 export interface PickedFile {

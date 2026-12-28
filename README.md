@@ -369,6 +369,9 @@ const file = await pickFile({ types: ['image/*', 'application/pdf'] }); // null 
 if (file) await fetch(presignedUrl, { method: 'PUT', headers: { 'Content-Type': file.type }, body: file.bytes });
 ```
 
+For a profile picture, `pickFile({ types: ['image/*'], maxPixels: 512, photos: true })` answers with a small
+upright JPEG, from the photo library on iPhone.
+
 The file is read whole into memory (`maxBytes`, default 50 MB, else it rejects with `too-large`). On Android
 the activity forwards its result: `override fun onActivityResult(...) { host.onActivityResult(requestCode, resultCode, data) }`.
 
