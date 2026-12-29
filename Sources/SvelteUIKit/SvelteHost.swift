@@ -25,7 +25,7 @@ private final class ContentView: UIView {
 ///
 /// Keep the host alive as long as its view: it owns the JavaScript context.
 public final class SvelteHost {
-	/// The app's content: the root `box` fills the view's safe area, so `grow` can use the height.
+	/// The app's content: the root `box` fills the view's safe area, above the keyboard, so `grow` can use the height.
 	public let view: UIView
 	/// The JavaScriptCore context: to add your own globals before `load`.
 	public let runtime: JSRuntime
@@ -43,7 +43,8 @@ public final class SvelteHost {
 			root.topAnchor.constraint(equalTo: guide.topAnchor),
 			root.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
 			root.trailingAnchor.constraint(equalTo: guide.trailingAnchor),
-			root.bottomAnchor.constraint(equalTo: guide.bottomAnchor)
+			// The keyboard's top while it shows, else the safe area's bottom
+			root.bottomAnchor.constraint(equalTo: content.keyboardLayoutGuide.topAnchor)
 		])
 		view = content
 		tree = UIKitTree(root: root)
