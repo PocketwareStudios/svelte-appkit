@@ -758,21 +758,33 @@ final class ScrollBox: UIScrollView, PaintedView {
 	/// scrolled away from the end (vertical scrolls only).
 	var stickToEnd = false { didSet { if stickToEnd { setNeedsLayout() } } }
 	private var lastLength: CGFloat = 0
+	private var lastHeight: CGFloat = 0
 
 	override func layoutSubviews() {
 		super.layoutSubviews()
-		let length = contentSize.height
-		defer { lastLength = length }
-		guard stickToEnd, length != lastLength, bounds.height > 0, !column.isHidden else { return }
-		let wasAtEnd = lastLength == 0 || contentOffset.y + bounds.height - adjustedContentInset.bottom >= lastLength - 1
-		if wasAtEnd {
-			setContentOffset(CGPoint(x: contentOffset.x, y: max(-adjustedContentInset.top, length - bounds.height + adjustedContentInset.bottom)), animated: false)
+		let length = contentSize.height, height = bounds.height
+		let shrank = height < lastHeight, resized = height != lastHeight
+		let wasAtEnd = lastLength == 0 || contentOffset.y + lastHeight - adjustedContentInset.bottom >= lastLength - 1
+		defer { (lastLength, lastHeight) = (length, height) }
+		guard height > 0, !column.isHidden else { return }
+		// The keyboard took part of the room: what is being typed in stays in sight
+		if shrank, let field = firstResponder(in: column) {
+			scrollRectToVisible(field.convert(field.bounds, to: self).insetBy(dx: 0, dy: -12), animated: false)
+		} else if stickToEnd, resized || length != lastLength, wasAtEnd {
+			setContentOffset(CGPoint(x: contentOffset.x, y: max(-adjustedContentInset.top, length - height + adjustedContentInset.bottom)), animated: false)
 		}
+	}
+
+	private func firstResponder(in view: UIView) -> UIView? {
+		if view.isFirstResponder { return view }
+		for child in view.subviews { if let found = firstResponder(in: child) { return found } }
+		return nil
 	}
 
 	init() {
 		super.init(frame: .zero)
 		alwaysBounceVertical = true
+		keyboardDismissMode = .interactive // dragging down over the keyboard puts it away
 		repaintOnThemeChange()
 		column.translatesAutoresizingMaskIntoConstraints = false
 		addSubview(column)
