@@ -20,6 +20,10 @@ export interface PushRegistration {
 	platform: 'apns' | 'fcm' | (string & {});
 	/** iOS: the APNs device token, hex. Android: the FCM registration token. */
 	token: string;
+	/** iOS: the bundle ID, the topic your backend sends to. */
+	app?: string;
+	/** iOS: the token is for APNs's sandbox (a build run from Xcode), not production (TestFlight, the App Store). */
+	sandbox?: boolean;
 }
 
 export const pushAvailable = () => hasNativeModule('push');

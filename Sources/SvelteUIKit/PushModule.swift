@@ -4,9 +4,10 @@ import UIKit
 import UserNotifications
 
 /// The built-in `push` native module on iOS (svelte-appkit/push): `register()` asks the user for
-/// notification permission, registers with APNs and answers with `{ platform: 'apns', token }`
-/// (the device token as hex, for your backend to send pushes to). A later token (APNs may change it)
-/// arrives as the module's `token` event.
+/// notification permission, registers with APNs and answers with `{ platform: 'apns', token, app, sandbox }`:
+/// the device token as hex, for your backend to send pushes to; the bundle ID, which is the push's topic;
+/// and whether the token belongs to APNs's sandbox (a build run from Xcode) or to production (TestFlight,
+/// the App Store). A later token (APNs may change it) arrives as the module's `token` event.
 ///
 /// UIKit hands the token to the app delegate, so the app forwards it:
 ///
@@ -102,6 +103,22 @@ final class PushModule: NativeModule {
 	private var pending: [ModuleReply] = []
 	private var token: String?
 
+	/// The entitlement can't be read directly, but the provisioning profile a development build carries says it. TestFlight and
+	/// App Store apps carry none, or one for production.
+	static let sandbox: Bool = {
+		guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"), let file = try? Data(contentsOf: url) else { return false }
+		return isSandbox(profile: file)
+	}()
+
+	/// `profile`: a signed file with a plist inside.
+	static func isSandbox(profile: Data) -> Bool {
+		guard let start = profile.range(of: Data("<?xml".utf8)), let end = profile.range(of: Data("</plist>".utf8), in: start.lowerBound..<profile.endIndex),
+			let plist = try? PropertyListSerialization.propertyList(from: profile[start.lowerBound..<end.upperBound], format: nil) as? [String: Any],
+			let entitlements = plist["Entitlements"] as? [String: Any]
+		else { return false }
+		return entitlements["aps-environment"] as? String == "development"
+	}
+
 	func attach(to host: ModuleHost) {
 		self.host = host
 		Self.current = self
@@ -128,7 +145,7 @@ final class PushModule: NativeModule {
 	func received(_ token: String) {
 		let changed = self.token != nil && self.token != token
 		self.token = token
-		let answer: [String: Any] = ["platform": "apns", "token": token]
+		let answer: [String: Any] = ["platform": "apns", "token": token, "app": Bundle.main.bundleIdentifier ?? "", "sandbox": Self.sandbox]
 		let replies = pending
 		pending = []
 		replies.forEach { $0.resolve(answer) }
